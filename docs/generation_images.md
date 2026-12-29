@@ -12,6 +12,7 @@ Le service utilise un cache intelligent pour minimiser l'utilisation du CPU et d
 2.  **Hash de Contenu** : Un hash SHA-256 est généré à partir de **toutes les données** du profil (pseudo, statistiques, badges, serveurs).
 3.  **Vérification** : Si le fichier `{hash}.png` existe, il est servi immédiatement.
 4.  **Écriture atomique** : le PNG temporaire est finalisé avant publication. Les erreurs remontent au client ; les versions précédentes restent disponibles pour les téléchargements concurrents.
+5.  **Dernière carte** : `GET /api/discord-summary/me` renvoie la dernière carte Discord déjà générée (`204` s’il n’y en a pas) et `GET /api/minecraft/accounts/me` celle de chaque compte lié (`card`), sans rien générer. `generated_at` vient de la date de modification du fichier ; une nouvelle demande la met à jour, même si les données n’ont pas changé. Cette date doit donc être conservée lors d’une copie de `generated_images/`.
 
 ---
 

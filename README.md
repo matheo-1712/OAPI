@@ -119,8 +119,8 @@ Defined in `.env`, see [.env.example](.env.example). Never commit `.env`.
 
 | URL | Description |
 | :--- | :--- |
-| `/` | Home page: login and badge refresh. |
-| `/tools.html` | Card generation and personal Discord activity. |
+| `/` | Home page: example cards for visitors, Discord profile with tabs for signed-in members. |
+| `/#cartes` | Profile tab for card generation (`/tools.html` redirects here). |
 | `/explorer.html` | Route catalogue built from the OpenAPI specification. |
 | `/monitoring.html` | Monitoring dashboard, refreshed every 30 seconds. |
 | `/swagger-ui` | Swagger UI. The specification is at `/api-docs/openapi.json`. |

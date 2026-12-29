@@ -49,6 +49,7 @@ use utoipa_swagger_ui::SwaggerUi;
         handlers::save_link_handler::link_mkds_save,
         handlers::discord_handler::create_discord_summary_by_id,
         handlers::discord_handler::create_my_discord_summary,
+        handlers::discord_handler::my_latest_discord_summary,
         handlers::minecraft_handler::create_minecraft_summary_by_id,
         handlers::minecraft_handler::my_accounts,
         handlers::monitoring_handler::get_monitoring_status,
@@ -359,6 +360,10 @@ mod openapi_tests {
         assert_eq!(
             json["paths"][&personal_image_path]["post"]["security"][0],
             serde_json::json!({"session_cookie":[]})
+        );
+        assert_eq!(
+            json["paths"][&personal_image_path]["get"]["operationId"],
+            "my_latest_discord_summary"
         );
         assert_eq!(json["paths"].as_object().unwrap().len(), 33);
         for item in json["paths"].as_object().unwrap().values() {

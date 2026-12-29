@@ -1,6 +1,7 @@
 use crate::models::{DiscordUser, JwtClaims, LinkedMinecraftAccount, MinecraftPlayer, Role};
-use crate::services::image_service::{valid_discord_id, valid_uuid};
+use crate::services::image_service::{latest_card, valid_discord_id, valid_uuid};
 use crate::utils::constants::{DISCORD_USERS_COLLECTION, MINECRAFT_PLAYERS_COLLECTION};
+use crate::utils::paths;
 use crate::utils::pocketbase::PocketbaseClient;
 use crate::utils::pocketbase::quote;
 
@@ -28,7 +29,11 @@ pub async fn linked_minecraft_accounts(
     }
     let mut pb = PocketbaseClient::new();
     pb.login().await?;
-    linked_with_client(&pb, discord_id).await
+    let mut accounts = linked_with_client(&pb, discord_id).await?;
+    for account in &mut accounts {
+        account.card = latest_card(paths::MINECRAFT_SUMMARY_DIR, &account.uuid).await;
+    }
+    Ok(accounts)
 }
 
 async fn linked_with_client(
@@ -57,6 +62,7 @@ async fn linked_with_client(
             Some(LinkedMinecraftAccount {
                 uuid: uuid.to_owned(),
                 playername: player["playername"].as_str().unwrap_or(uuid).to_owned(),
+                card: None,
             })
         })
         .collect())
@@ -132,6 +138,7 @@ mod tests {
             vec![LinkedMinecraftAccount {
                 uuid: "123456781234123412341234567890ab".into(),
                 playername: "Loutre".into(),
+                card: None,
             }]
         );
         players.assert_async().await;

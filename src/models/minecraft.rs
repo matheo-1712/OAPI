@@ -43,6 +43,8 @@ pub struct MinecraftPlayer {
 pub struct LinkedMinecraftAccount {
     pub uuid: String,
     pub playername: String,
+    /// Latest card already generated for this account.
+    pub card: Option<super::ImageResponse>,
 }
 
 /// Collection : players_stats

@@ -47,42 +47,35 @@ test('generated image previews are restricted to same-origin protected images', 
     assert.equal(api.imageURL('/generated_images/discord_summary/123/a.png',origin), origin+'/generated_images/discord_summary/123/a.png');
     for(const value of ['javascript:alert(1)','https://external.test/a.png','/api/auth/logout','//external.test/generated_images/a.png']) assert.throws(()=>api.imageURL(value,origin), /invalide/);
 });
-function tools(session, generateError, accounts) {
-    const nodes = new Map(), requests=[];
-    const element = () => ({ hidden:false,disabled:false,textContent:'',value:'',children:[],events:{},addEventListener(name,fn){this.events[name]=fn;},append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;} });
+function tools(generateError, accounts, latest = null) {
+    const nodes = new Map(), requests=[], sessions=[];
+    const element = () => ({ hidden:false,disabled:false,textContent:'',value:'',children:[],events:{},addEventListener(name,fn){this.events[name]=fn;},append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;},setAttribute(){},removeAttribute(){} });
     const get=id=>{ if(!nodes.has(id)) nodes.set(id,element()); return nodes.get(id); };
-    const context=vm.createContext({ document:{getElementById:get,createElement:element}, location:{origin:'https://oapi.example'}, Intl,
+    get('discord-result').children=['example']; get('minecraft-result').children=['example'];
+    const context=vm.createContext({ Intl, document:{getElementById:get,createElement:element}, location:{origin:'https://oapi.example'}, showSession:value=>sessions.push(value),
         OAPI:{ route:async name=>'/'+name, imageURL:value=>'https://oapi.example'+value,
-            request:async (path,method)=>{ requests.push({path,method}); if(path==='/me') return session; if(path==='/my_accounts'&&accounts) return accounts; if(generateError) throw generateError; return {url:'/generated_images/a.png'}; } }
+            request:async (path,method)=>{ requests.push({path,method}); if(path==='/my_accounts'&&accounts) return accounts; if(method!=='POST') return latest; if(generateError) throw generateError; return {url:'/generated_images/a.png',generated_at:'2026-12-30T10:00:00Z'}; } }
     });
     vm.runInContext(fs.readFileSync('public/tools.js','utf8'), context);
-    return {get,requests,context};
+    return {get,requests,sessions,context};
 }
-test('tool buttons require a session, then generate the connected user card', async () => {
-    const guest=tools({authenticated:false});
-    await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(guest.get('discord-generate').disabled,true);
-    const member=tools({authenticated:true,username:'Loutre'});
-    await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(member.get('discord-generate').disabled,false);
+test('the connected user card is generated and replaces the example', async () => {
+    const member=tools();
     await member.get('discord-generate').events.click();
     assert.equal(member.requests.at(-1).method,'POST');
     assert.equal(member.requests.at(-1).path,'/create_my_discord_summary');
     assert.equal(member.get('discord-result').children[0].alt,'Carte de profil Discord');
+    assert.equal(member.get('discord-generate').disabled,false);
 });
-test('expired sessions disable tool actions and offer sign-in', async () => {
-    const error=Object.assign(new Error('Session expirée'),{status:401});
-    const member=tools({authenticated:true,username:'Loutre'},error);
-    await new Promise(resolve=>setImmediate(resolve));
+test('expired sessions bring the visitor page back', async () => {
+    const member=tools(Object.assign(new Error('Session expirée'),{status:401}));
     await member.get('discord-generate').events.click();
-    assert.equal(member.get('tool-login').hidden,false);
-    assert.equal(member.get('discord-generate').disabled,true);
-    assert.equal(member.get('activity-load').disabled,true);
+    assert.equal(member.sessions.at(-1).authenticated,false);
 });
 test('linked Minecraft accounts replace the UUID field and examples survive failures', async () => {
     const accounts=[{uuid:'123456781234123412341234567890ab',playername:'Loutre'}];
-    const member=tools({authenticated:true,username:'Loutre'},null,accounts);
-    await new Promise(resolve=>setImmediate(resolve));
+    const member=tools(null,accounts);
+    await member.context.loadMinecraftAccounts(false);
     const select=member.get('minecraft-account');
     assert.equal(select.children[0].textContent,'Loutre');
     assert.equal(member.get('minecraft-choice').hidden,false);
@@ -91,23 +84,49 @@ test('linked Minecraft accounts replace the UUID field and examples survive fail
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(member.requests.at(-1).method,'POST');
     assert.equal(member.get('minecraft-result').children[0].alt,'Carte de profil Minecraft');
-    const failing=tools({authenticated:true,username:'Loutre'},new Error('indisponible'),accounts);
-    await new Promise(resolve=>setImmediate(resolve));
-    failing.get('discord-result').children=['example'];
+    const failing=tools(new Error('indisponible'),accounts);
     await failing.get('discord-generate').events.click();
     assert.deepEqual(failing.get('discord-result').children,['example']);
     assert.match(failing.get('discord-status').textContent,/indisponible/);
 });
-test('members without a linked Minecraft account get an explanation instead of a form', async () => {
-    const member=tools({authenticated:true,username:'Loutre'},null,[]);
+test('cards already generated are shown with their date instead of the example', async () => {
+    const card=name=>({url:'/generated_images/'+name+'.png',generated_at:'2026-12-24T12:00:00Z'});
+    const list=[{uuid:'1'.repeat(32),playername:'Loutre',card:card('mc')},{uuid:'2'.repeat(32),playername:'Petite',card:null}];
+    const member=tools(null,list,card('discord'));
+    member.get('minecraft-account').value=list[0].uuid;
+    await member.context.openCards(false);
+    assert.equal(member.requests.some(request=>request.method==='POST'),false);
+    for(const [kind,name] of [['discord','discord'],['minecraft','mc']]) {
+        const [image,date]=member.get(kind+'-result').children;
+        assert.equal(image.src,'https://oapi.example/generated_images/'+name+'.png');
+        assert.match(date.textContent,/Générée le 24 décembre 2026/);
+        assert.equal(member.get(kind+'-generate').textContent,'Actualiser ma carte');
+    }
+    const select=member.get('minecraft-account');
+    select.value=list[1].uuid; select.events.change();
+    assert.deepEqual([...member.get('minecraft-result').children],['example']);
+    assert.equal(member.get('minecraft-generate').textContent,'Générer ma carte');
+    // A card generated now is still there after switching accounts back and forth.
+    member.get('minecraft-form').events.submit({preventDefault(){}});
     await new Promise(resolve=>setImmediate(resolve));
+    select.value=list[0].uuid; select.events.change();
+    select.value=list[1].uuid; select.events.change();
+    assert.match(member.get('minecraft-result').children[1].textContent,/30 décembre 2026/);
+});
+test('members without a card keep the example', async () => {
+    const member=tools(null,[]);
+    await member.context.openCards(false);
+    assert.deepEqual([...member.get('discord-result').children],['example']);
+});
+test('members without a linked Minecraft account get an explanation instead of a form', async () => {
+    const member=tools(null,[]);
+    await member.context.loadMinecraftAccounts(false);
     assert.match(member.get('minecraft-status').textContent,/Aucun compte Minecraft/);
     assert.equal(member.get('minecraft-generate').hidden,true);
     assert.equal(member.get('minecraft-manual').hidden,true);
 });
 test('invalid Minecraft IDs never issue generation requests', async () => {
-    const member=tools({authenticated:true});
-    await new Promise(resolve=>setImmediate(resolve));
+    const member=tools();
     member.get('minecraft-uuid').value='invalid';
     member.get('minecraft-form').events.submit({preventDefault(){}});
     assert.equal(member.requests.some(request => request.method === 'POST'),false);

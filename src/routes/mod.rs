@@ -35,8 +35,13 @@ pub fn static_routes() -> Router {
         .route_service("/api-client.js", ServeFile::new("public/api-client.js"))
         .route_service("/explorer.js", ServeFile::new("public/explorer.js"))
         .route_service("/tools.js", ServeFile::new("public/tools.js"))
+        .route_service("/home.js", ServeFile::new("public/home.js"))
         .route_service("/explorer.html", ServeFile::new("public/explorer.html"))
-        .route_service("/tools.html", ServeFile::new("public/tools.html"))
+        // Former cards page, now a tab of the home page.
+        .route(
+            "/tools.html",
+            get(|| async { axum::response::Redirect::temporary("/#cartes") }),
+        )
         .route_service("/font/ARIAL.TTF", ServeFile::new("public/font/ARIAL.TTF"))
 }
 
@@ -132,7 +137,8 @@ pub fn api_routes() -> Router {
     let discord_routes = Router::new()
         .route(
             &routes.discord_summary.replace(":id", "me"),
-            post(discord_handler::create_my_discord_summary),
+            get(discord_handler::my_latest_discord_summary)
+                .post(discord_handler::create_my_discord_summary),
         )
         .route(
             "/discord/stats/me",
@@ -279,18 +285,34 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn linked_minecraft_accounts_require_a_session() {
+    async fn personal_card_routes_require_a_session() {
         config::init();
-        let response = api_routes()
+        let routes = &config::Config::global().server.routes;
+        for uri in [
+            "/minecraft/accounts/me".to_string(),
+            routes.discord_summary.replace(":id", "me"),
+        ] {
+            let response = api_routes()
+                .oneshot(Request::builder().uri(&uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{uri}");
+        }
+    }
+
+    #[tokio::test]
+    async fn former_cards_page_leads_to_its_tab() {
+        let response = static_routes()
             .oneshot(
                 Request::builder()
-                    .uri("/minecraft/accounts/me")
+                    .uri("/tools.html")
                     .body(Body::empty())
                     .unwrap(),
             )
             .await
             .unwrap();
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
+        assert_eq!(response.headers()["location"], "/#cartes");
     }
 
     #[tokio::test]
@@ -300,6 +322,8 @@ mod tests {
             "/theme.js",
             "/session.js",
             "/api-client.js",
+            "/home.js",
+            "/tools.js",
             "/examples/discord.png",
             "/examples/minecraft.png",
         ] {

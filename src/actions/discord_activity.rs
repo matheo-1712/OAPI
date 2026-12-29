@@ -3,7 +3,7 @@ use crate::{
         DiscordStats, DiscordUser, DiscordVoiceConnection,
         discord_activity::{DiscordActivity, PlayerActivity},
     },
-    services::discord_activity::{aggregate, aggregate_with_mentions},
+    services::discord_activity::{aggregate, aggregate_member},
     utils::{
         constants::{DISCORD_USER_STATS_COLLECTION, DISCORD_USERS_COLLECTION},
         pocketbase::PocketbaseClient,
@@ -66,7 +66,7 @@ pub async fn snapshot(id: Option<&str>) -> Result<Arc<Snapshot>, String> {
     let result = if let Some(id) = id {
         let user = super::discord_actions::fetch_discord_data(id).await?;
         Snapshot {
-            activity: aggregate(&user.stats)?,
+            activity: aggregate_member(&user.stats, &[])?,
             user: Some(user),
             players: Vec::new(),
         }
@@ -156,7 +156,7 @@ fn aggregate_players(
         .map(|(id, (user, stats))| {
             let mentions = mentions.get(&id).map(Vec::as_slice).unwrap_or_default();
             Ok(PlayerActivity {
-                stats: aggregate_with_mentions(&stats, mentions)?,
+                stats: aggregate_member(&stats, mentions)?,
                 id,
                 discord_id: user.as_ref().map(|user| user.discord_id.clone()),
                 username: user.map(|user| user.username),

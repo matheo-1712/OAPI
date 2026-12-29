@@ -2,6 +2,11 @@
 // Shared by every page: account area of the header and preloading of the monitoring page.
 // Pages that already read the session call showSession() themselves; the others load this
 // script with data-load.
+// The last known state is kept so theme.js can show the right home page before the first paint.
+function rememberMember(connected) {
+    document.documentElement.toggleAttribute('data-member', connected);
+    try { connected ? localStorage.setItem('member', '1') : localStorage.removeItem('member'); } catch (_) { /* The page still updates once loaded. */ }
+}
 function showSession(session) {
     const link = document.getElementById('account-link');
     const name = document.getElementById('account-name');
@@ -10,6 +15,8 @@ function showSession(session) {
     name.textContent = connected ? session.username : '';
     name.hidden = !connected;
     link.textContent = connected ? 'Déconnexion' : 'Connexion';
+    rememberMember(connected);
+    link.onclick = () => rememberMember(false);
     link.href = '/api/auth/' + (connected ? 'logout' : 'login') + '?return_to=' + encodeURIComponent(location.pathname);
 }
 // Last service states, kept for the tab so the monitoring page opens already filled.
