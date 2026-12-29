@@ -31,8 +31,9 @@ tardive. Le badge « Une loutre qui ne prend pas de douche » est exclu.
 
 ### Rafraîchissement par joueur
 
-Sur la page d'accueil, la section **Mes badges** propose **Rafraîchir mes badges**
-après connexion Discord. `POST /api/badges/me/refresh` retrouve les comptes depuis
+Le portail ne propose plus de rafraîchissement manuel : les badges sont mis à jour
+automatiquement. La route reste disponible pour les autres clients.
+`POST /api/badges/me/refresh` retrouve les comptes depuis
 la session : compte Discord et joueurs Minecraft dont `discord_user` référence
 l'identifiant Discord ou son record PocketBase. Aucun ID n'est saisi côté navigateur.
 La réponse contient `new_badges` (nom, description, image et compte concerné),
@@ -45,7 +46,7 @@ Un membre connecté peut demander le recalcul des badges de ses propres comptes 
 - `POST /api/badges/discord/{user}/refresh` pour Discord.
 
 Le rafraîchissement Discord inclut systématiquement tous ses comptes Minecraft liés,
-comme le bouton de l'interface et `/badges/me/refresh`. Sa réponse est donc l'objet
+comme `/badges/me/refresh`. Sa réponse est donc l'objet
 `RefreshResponse` (`new_badges`, `accounts_checked`, `failed_accounts`) pour les deux
 plateformes. Un administrateur qui cible un compte Discord rafraîchit les comptes
 liés de ce destinataire. La route Minecraft reste limitée au joueur ciblé et retourne

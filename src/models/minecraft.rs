@@ -38,6 +38,13 @@ pub struct MinecraftPlayer {
     #[serde(default)]
     pub head: String,
 }
+/// Minecraft account linked to the connected Discord user.
+#[derive(Serialize, ToSchema, Clone, Debug, PartialEq)]
+pub struct LinkedMinecraftAccount {
+    pub uuid: String,
+    pub playername: String,
+}
+
 /// Collection : players_stats
 #[derive(Serialize, Deserialize, ToSchema, Clone)]
 pub struct MinecraftStats {

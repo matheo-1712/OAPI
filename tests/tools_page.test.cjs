@@ -47,13 +47,13 @@ test('generated image previews are restricted to same-origin protected images', 
     assert.equal(api.imageURL('/generated_images/discord_summary/123/a.png',origin), origin+'/generated_images/discord_summary/123/a.png');
     for(const value of ['javascript:alert(1)','https://external.test/a.png','/api/auth/logout','//external.test/generated_images/a.png']) assert.throws(()=>api.imageURL(value,origin), /invalide/);
 });
-function tools(session, generateError) {
+function tools(session, generateError, accounts) {
     const nodes = new Map(), requests=[];
     const element = () => ({ hidden:false,disabled:false,textContent:'',value:'',children:[],events:{},addEventListener(name,fn){this.events[name]=fn;},append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;} });
     const get=id=>{ if(!nodes.has(id)) nodes.set(id,element()); return nodes.get(id); };
     const context=vm.createContext({ document:{getElementById:get,createElement:element}, location:{origin:'https://oapi.example'}, Intl,
         OAPI:{ route:async name=>'/'+name, imageURL:value=>'https://oapi.example'+value,
-            request:async (path,method)=>{ requests.push({path,method}); if(path==='/me') return session; if(generateError) throw generateError; return {url:'/generated_images/a.png'}; } }
+            request:async (path,method)=>{ requests.push({path,method}); if(path==='/me') return session; if(path==='/my_accounts'&&accounts) return accounts; if(generateError) throw generateError; return {url:'/generated_images/a.png'}; } }
     });
     vm.runInContext(fs.readFileSync('public/tools.js','utf8'), context);
     return {get,requests,context};
@@ -79,12 +79,38 @@ test('expired sessions disable tool actions and offer sign-in', async () => {
     assert.equal(member.get('discord-generate').disabled,true);
     assert.equal(member.get('activity-load').disabled,true);
 });
+test('linked Minecraft accounts replace the UUID field and examples survive failures', async () => {
+    const accounts=[{uuid:'123456781234123412341234567890ab',playername:'Loutre'}];
+    const member=tools({authenticated:true,username:'Loutre'},null,accounts);
+    await new Promise(resolve=>setImmediate(resolve));
+    const select=member.get('minecraft-account');
+    assert.equal(select.children[0].textContent,'Loutre');
+    assert.equal(member.get('minecraft-choice').hidden,false);
+    select.value=accounts[0].uuid;
+    member.get('minecraft-form').events.submit({preventDefault(){}});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(member.requests.at(-1).method,'POST');
+    assert.equal(member.get('minecraft-result').children[0].alt,'Carte de profil Minecraft');
+    const failing=tools({authenticated:true,username:'Loutre'},new Error('indisponible'),accounts);
+    await new Promise(resolve=>setImmediate(resolve));
+    failing.get('discord-result').children=['example'];
+    await failing.get('discord-generate').events.click();
+    assert.deepEqual(failing.get('discord-result').children,['example']);
+    assert.match(failing.get('discord-status').textContent,/indisponible/);
+});
+test('members without a linked Minecraft account get an explanation instead of a form', async () => {
+    const member=tools({authenticated:true,username:'Loutre'},null,[]);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.match(member.get('minecraft-status').textContent,/Aucun compte Minecraft/);
+    assert.equal(member.get('minecraft-generate').hidden,true);
+    assert.equal(member.get('minecraft-manual').hidden,true);
+});
 test('invalid Minecraft IDs never issue generation requests', async () => {
     const member=tools({authenticated:true});
     await new Promise(resolve=>setImmediate(resolve));
     member.get('minecraft-uuid').value='invalid';
     member.get('minecraft-form').events.submit({preventDefault(){}});
-    assert.equal(member.requests.length,1);
+    assert.equal(member.requests.some(request => request.method === 'POST'),false);
     assert.match(member.get('minecraft-status').textContent,/UUID Minecraft valide/);
 });
 

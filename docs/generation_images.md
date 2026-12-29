@@ -38,6 +38,16 @@ Le service utilise un cache intelligent pour minimiser l'utilisation du CPU et d
 
 ---
 
+## Exemples du site
+
+`public/examples/discord.png` et `minecraft.png` sont produits par ce service avec des données fictives. Après un changement du rendu, les régénérer avec :
+
+```
+cargo test regenerate_public_examples -- --ignored
+```
+
+---
+
 ## URLs protégées
 Les chemins retournés par l'API sont prêts à être utilisés dans un tag `<img>` :
 `/generated_images/minecraft_summary/{uuid}/{hash}.png`

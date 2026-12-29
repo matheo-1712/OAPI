@@ -1,4 +1,72 @@
-<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Les services de l’Antre — OAPI</title><link rel="stylesheet" href="/theme.css"></head><body class="monitor-page"><div class="shell"><a class="skip" href="#main">Aller au contenu</a><header class="topbar"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">◈</span><span>Antre des Loutres<small>OAPI · Portail communautaire</small></span></a><nav class="top-links" aria-label="Navigation principale"><a href="/">Accueil</a><a href="/tools.html">Atelier</a><a href="/explorer.html">API</a><a href="/monitoring.html" aria-current="page">Monitoring</a><a href="/api/auth/login?return_to=/tools.html">Connexion Discord</a><a href="https://antredesloutres.fr/">Le site de l’Antre ↗</a></nav></header><main id="main" class="page-main"><div class="page-heading"><span class="eyebrow">Les outils de l’Antre</span><h1>Les services de l’Antre</h1><p>Disponibilité des bots, serveurs Minecraft et services. Les états sont actualisés toutes les 30 secondes.</p></div><section class="health-overview" aria-label="État global"><div><span class="eyebrow">État de l’infrastructure</span><h2 id="health-title">Connexion au monitoring…</h2><p id="health-description">Récupération des derniers contrôles.</p></div><div class="health-counts"><div><strong id="health-up">—</strong><span>en ligne</span></div><div><strong id="health-down">—</strong><span>hors ligne</span></div><div><strong id="health-total">—</strong><span>services</span></div></div></section><div class="refresh-line" role="status"><span id="refresh-indicator" class="indicator"></span><span id="last-update">Initialisation…</span></div><div id="status-grid" class="monitor-grid"><p>Chargement des services…</p></div></main><footer class="footer"><span>© 2026 Antre des Loutres · OAPI</span><span><a href="/explorer.html">Explorer l’API</a> · <a href="https://antredesloutres.fr/">L’Antre des Loutres ↗</a></span></footer></div><script>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="La disponibilité des bots, serveurs Minecraft et services de l’Antre des Loutres.">
+    <title>Monitoring — Otter API</title>
+    <link rel="stylesheet" href="/theme.css">
+    <script src="/theme.js"></script>
+</head>
+<body>
+    <a class="skip" href="#main">Aller au contenu</a>
+    <header class="topbar">
+        <a class="brand" href="/">Otter API</a>
+        <nav class="top-links" aria-label="Navigation principale">
+            <a href="/tools.html">Mes cartes</a>
+            <a href="/explorer.html">API</a>
+            <a href="/monitoring.html" aria-current="page">Monitoring</a>
+            <span id="account-name" class="account-name" hidden></span>
+            <a id="account-link" href="/api/auth/login?return_to=/monitoring.html">Connexion</a>
+        </nav>
+    </header>
+    <main id="main">
+        <div class="band">
+            <div class="wrap">
+                <h1>Monitoring</h1>
+                <p>Bots, serveurs Minecraft et sites, actualisés toutes les 30 secondes.</p>
+            </div>
+        </div>
+        <div class="wrap content">
+            <section class="card health-overview" aria-label="État global">
+                <div role="status"><h2 id="health-title">Connexion au monitoring…</h2><p id="health-description">Récupération des derniers contrôles.</p></div>
+                <div class="health-counts">
+                    <div><strong id="health-up">—</strong><span>en ligne</span></div>
+                    <div><strong id="health-down">—</strong><span>hors ligne</span></div>
+                    <div><strong id="health-total">—</strong><span>services</span></div>
+                </div>
+            </section>
+            <div class="refresh-line"><span id="refresh-indicator" class="indicator"></span><span id="last-update">Initialisation…</span></div>
+            <div id="status-grid"><p>Chargement des services…</p></div>
+        </div>
+    </main>
+    <footer class="footer">
+        <div class="wrap">
+            <div>
+                <h2>Antre des Loutres</h2>
+                <p>© 2026 Antre des Loutres · Otter API</p>
+            </div>
+            <div>
+                <h2>Otter API</h2>
+                <ul>
+                    <li><a href="/tools.html">Mes cartes</a></li>
+                    <li><a href="/monitoring.html">Monitoring</a></li>
+                    <li><a href="/explorer.html">Routes de l’API</a></li>
+                    <li><a href="/swagger-ui">Swagger</a></li>
+                </ul>
+            </div>
+            <div>
+                <h2>Communauté</h2>
+                <ul>
+                    <li><a href="https://antredesloutres.fr/">antredesloutres.fr</a></li>
+                    <li><a href="https://discord.gg/k4ZBFVdntp">Discord</a></li>
+                    <li><a href="https://github.com/L-Antre-des-Loutres">GitHub</a></li>
+                </ul>
+            </div>
+        </div>
+    </footer>
+    <script src="/session.js" data-load></script>
+    <script>
         const API_URL = '/api/monitoring';
         const grid = document.getElementById('status-grid');
         const lastUpdate = document.getElementById('last-update');
@@ -8,37 +76,14 @@
 
         async function refreshDashboard() {
             refreshIndicator.classList.add('pulse');
-            lastUpdate.textContent = 'Actualisation...';
+            if (structureKey === null) lastUpdate.textContent = 'Chargement…';
             try {
                 const response = await fetch(API_URL, { cache: 'no-store' });
                 if (!response.ok) throw new Error('HTTP ' + response.status);
                 const data = await response.json();
                 if (!Array.isArray(data.services)) throw new Error('Réponse invalide');
-                const online = data.services.filter(s => s.status === 'UP').length;
-                const offline = data.services.length - online;
-                document.getElementById('health-up').textContent = online;
-                document.getElementById('health-down').textContent = offline;
-                document.getElementById('health-total').textContent = data.services.length;
-                document.getElementById('health-title').textContent = !data.services.length ? 'Aucun service configuré' : offline ? 'Des services demandent votre attention' : 'Tous les services sont opérationnels';
-                document.getElementById('health-description').textContent = offline ? offline + ' service(s) hors ligne sur ' + data.services.length + '. Retrouvez les détails ci-dessous.' : 'Les derniers contrôles sont disponibles ci-dessous.';
-                const key = JSON.stringify(data.services.map(s => [s.type_name, s.name]));
-                if (structureKey !== key) {
-                    renderInitialStructure(data.services);
-                    structureKey = key;
-                }
-                for (const service of data.services) {
-                    const cardId = safeId(service.type_name + ':' + service.name);
-                    updateUI(
-                        document.getElementById('service-' + cardId),
-                        document.getElementById('status-badge-' + cardId),
-                        document.getElementById('latency-' + cardId),
-                        document.getElementById('meta-' + cardId),
-                        service
-                    );
-                }
-                refreshIndicator.classList.remove('bg-rose-500');
-                refreshIndicator.classList.add('bg-emerald-500');
-                lastUpdate.textContent = 'Mise à jour : ' + new Date().toLocaleTimeString('fr-FR');
+                renderServices(data, new Date());
+                if (typeof monitoringCache !== 'undefined') monitoringCache.write(data);
             } catch (error) {
                 document.getElementById('health-title').textContent = 'Monitoring temporairement indisponible';
                 document.getElementById('health-description').textContent = 'Les états affichés correspondent au dernier contrôle réussi. Nouvelle tentative dans 30 secondes.';
@@ -53,15 +98,42 @@
             }
         }
 
+        function renderServices(data, date) {
+            const online = data.services.filter(s => s.status === 'UP').length;
+            const offline = data.services.length - online;
+            document.getElementById('health-up').textContent = online;
+            document.getElementById('health-down').textContent = offline;
+            document.getElementById('health-total').textContent = data.services.length;
+            document.getElementById('health-title').textContent = !data.services.length ? 'Aucun service configuré' : offline ? offline + (offline === 1 ? ' service hors ligne' : ' services hors ligne') : 'Tous les services sont en ligne';
+            document.getElementById('health-description').textContent = offline ? data.services.filter(s => s.status !== 'UP').map(s => s.name).join(', ') : '';
+            const key = JSON.stringify(data.services.map(s => [s.type_name, s.name]));
+            if (structureKey !== key) {
+                renderInitialStructure(data.services);
+                structureKey = key;
+            }
+            for (const service of data.services) {
+                const cardId = safeId(service.type_name + ':' + service.name);
+                updateUI(
+                    document.getElementById('service-' + cardId),
+                    document.getElementById('status-badge-' + cardId),
+                    document.getElementById('latency-' + cardId),
+                    document.getElementById('meta-' + cardId),
+                    service
+                );
+            }
+            refreshIndicator.classList.remove('bg-rose-500');
+            refreshIndicator.classList.add('bg-emerald-500');
+            lastUpdate.textContent = 'Mise à jour : ' + date.toLocaleTimeString('fr-FR');
+        }
+
 
         function escapeHtml(value) {
             return String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
         }
         const categoryNames = { api: 'API & applications', discord: 'Bots Discord', minecraft: 'Serveurs Minecraft', site: 'Sites web', 'self-hosted': 'Services hébergés', http: 'Services HTTP' };
-        const categoryIcons = { api: '&lt;/&gt;', discord: '◉', minecraft: '▦', site: '◎', 'self-hosted': '◇', http: '↗' };
         function renderInitialStructure(services) {
             grid.innerHTML = Object.entries(groupServices(services)).map(([type, items]) =>
-                '<section class="monitor-section"><div class="monitor-group"><div class="category-icon" aria-hidden="true">' + (categoryIcons[type] || '◇') + '</div><h2>' + escapeHtml(categoryNames[type] || type) + '</h2><span>' + items.length + ' service' + (items.length > 1 ? 's' : '') + '</span><div class="category-rule"></div></div><div class="monitor-cards">' +
+                '<section class="monitor-section"><div class="monitor-group"><h2>' + escapeHtml(categoryNames[type] || type) + '</h2><span>' + items.length + ' service' + (items.length > 1 ? 's' : '') + '</span></div><div class="monitor-cards">' +
                 items.map(s => {
                     const id = safeId(s.type_name + ':' + s.name);
                     return '<article class="service-card" id="service-' + id + '"><div class="service-head"><h3>' + escapeHtml(s.name) + '</h3><span class="pill" id="status-badge-' + id + '">En attente</span></div><div class="service-latency"><span>Temps de réponse</span><strong id="latency-' + id + '">—</strong></div><div class="service-meta" id="meta-' + id + '">Vérification…</div></article>';
@@ -108,7 +180,12 @@
             }
         }
 
+        // Other pages preload the states: show them at once, then refresh.
+        const preloaded = typeof monitoringCache === 'undefined' ? null : monitoringCache.read();
+        if (preloaded) renderServices(preloaded.data, new Date(preloaded.at));
         refreshDashboard().then(() => {
             startRefreshLoop();
         });
-    </script></body></html>
+    </script>
+</body>
+</html>

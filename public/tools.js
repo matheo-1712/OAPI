@@ -1,20 +1,65 @@
 'use strict';
 const byId = id => document.getElementById(id);
 const controls = ['discord-generate', 'minecraft-generate', 'activity-load'];
+// Visitors see the examples; actions they cannot use are hidden rather than left disabled.
+function setConnected(connected) {
+    byId('tool-login').hidden = connected;
+    controls.forEach(id => { byId(id).disabled = !connected; byId(id).hidden = !connected; });
+    if (!connected) {
+        byId('minecraft-choice').hidden = true;
+        byId('minecraft-manual').hidden = true;
+    }
+}
 function sessionExpired(error) {
     if (error.status === 401) {
-        byId('tool-login').hidden = false;
+        setConnected(false);
         byId('tool-session').textContent = error.message;
-        controls.forEach(id => { byId(id).disabled = true; });
+    }
+}
+async function loadMinecraftAccounts(isAdmin) {
+    const select = byId('minecraft-account');
+    let accounts = [];
+    let failed = false;
+    try {
+        accounts = await OAPI.request(await OAPI.route('my_accounts'));
+        if (!Array.isArray(accounts)) throw new Error('Réponse invalide.');
+    } catch (error) {
+        if (error.status === 401) return sessionExpired(error);
+        accounts = [];
+        failed = true;
+    }
+    const options = accounts.map(account => [account.uuid, account.playername]);
+    if (isAdmin && options.length) options.push(['', 'Autre joueur (UUID)…']);
+    select.replaceChildren(...options.map(([value, label]) => {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = label;
+        return option;
+    }));
+    const showManual = () => { byId('minecraft-manual').hidden = !(failed || isAdmin) || Boolean(select.value); };
+    select.addEventListener('change', showManual);
+    byId('minecraft-choice').hidden = !options.length;
+    showManual();
+    if (failed) byId('minecraft-status').textContent = 'Vos comptes liés n’ont pas pu être chargés. Vous pouvez saisir l’UUID du joueur.';
+    else if (!options.length && !isAdmin) {
+        byId('minecraft-status').textContent = 'Aucun compte Minecraft n’est lié à votre compte Discord.';
+        byId('minecraft-generate').hidden = true;
     }
 }
 async function loadToolSession() {
     try {
         const path = await OAPI.route('me');
         const session = await OAPI.request(path);
-        byId('tool-session').textContent = session.authenticated ? 'Connecté en tant que ' + session.username + '.' : 'Connectez-vous pour utiliser les outils personnels.';
-        byId('tool-login').hidden = Boolean(session.authenticated);
-        controls.forEach(id => { byId(id).disabled = !session.authenticated; });
+        globalThis.showSession?.(session);
+        setConnected(Boolean(session.authenticated));
+        if (session.authenticated) {
+            byId('tool-session').textContent = '';
+            await Promise.all([loadMinecraftAccounts(session.role === 'Admin'), loadActivity()]);
+        } else {
+            byId('tool-session').textContent = 'Voici à quoi ressemblent les cartes. Connectez-vous pour générer les vôtres.';
+            byId('activity-status').textContent = 'Exemple de ce qui s’affiche une fois connecté.';
+            byId('activity-summary').hidden = false;
+        }
     } catch (error) { byId('tool-session').textContent = 'Connexion indisponible. ' + error.message; }
 }
 async function generate(kind, operation, params = {}) {
@@ -23,7 +68,6 @@ async function generate(kind, operation, params = {}) {
     const output = byId(kind + '-result');
     button.disabled = true;
     status.textContent = 'Génération en cours…';
-    output.replaceChildren();
     let expired = false;
     try {
         const result = await OAPI.request(await OAPI.route(operation, params), 'POST');
@@ -34,8 +78,16 @@ async function generate(kind, operation, params = {}) {
         image.src = url;
         const link = document.createElement('a');
         link.href = url;
-        link.textContent = 'Ouvrir l’image';
-        output.append(image, document.createElement('br'), link);
+        link.textContent = 'Ouvrir en grand';
+        link.target = '_blank';
+        const download = document.createElement('a');
+        download.href = url;
+        download.download = 'carte-' + kind + '.png';
+        download.textContent = 'Télécharger';
+        const links = document.createElement('p');
+        links.append(download, link);
+        output.replaceChildren(image, links);
+        button.textContent = 'Actualiser ma carte';
         status.textContent = 'Votre carte est prête.';
     } catch (error) { status.textContent = error.message; expired = error.status === 401; sessionExpired(error); }
     finally { if (!expired) button.disabled = false; }
@@ -43,14 +95,14 @@ async function generate(kind, operation, params = {}) {
 byId('discord-generate').addEventListener('click', () => generate('discord', 'create_my_discord_summary'));
 byId('minecraft-form').addEventListener('submit', event => {
     event.preventDefault();
-    const uuid = byId('minecraft-uuid').value.trim();
+    const uuid = (byId('minecraft-account').value || byId('minecraft-uuid').value).trim();
     if (!/^(?:[a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(uuid)) {
         byId('minecraft-status').textContent = 'Saisissez un UUID Minecraft valide.';
         return;
     }
     generate('minecraft', 'create_minecraft_summary_by_id', { uuid });
 });
-byId('activity-load').addEventListener('click', async () => {
+async function loadActivity() {
     const button = byId('activity-load');
     const status = byId('activity-status');
     button.disabled = true;
@@ -80,5 +132,6 @@ byId('activity-load').addEventListener('click', async () => {
         status.textContent = 'Activité sur l’ensemble de l’historique enregistré.' + (activity.daily_complete === false ? ' Certaines dates sont manquantes ; les totaux les incluent.' : '') + (activity.channel_counters_complete === false ? ' Les salons favoris reposent sur des compteurs incomplets.' : '');
     } catch (error) { status.textContent = error.message; expired = error.status === 401; sessionExpired(error); }
     finally { if (!expired) button.disabled = false; }
-});
+}
+byId('activity-load').addEventListener('click', loadActivity);
 loadToolSession();

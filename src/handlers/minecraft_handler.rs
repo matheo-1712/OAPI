@@ -3,8 +3,35 @@
 use crate::actions::minecraft_actions;
 use crate::models::ImageResponse;
 use crate::models::JwtClaims;
+use crate::models::LinkedMinecraftAccount;
 use axum::{Extension, Json, extract::Path, http::StatusCode};
 use tracing::{error, info};
+
+/// Lists the Minecraft accounts linked to the connected Discord user.
+#[utoipa::path(
+    get,
+    path = "/minecraft/accounts/me",
+    responses(
+        (status = 200, description = "Linked Minecraft accounts, possibly empty", body = [LinkedMinecraftAccount]),
+        (status = 401, description = "Authentication required"),
+        (status = 503, description = "Accounts unavailable")
+    ),
+    tag = "Minecraft"
+)]
+pub async fn my_accounts(
+    Extension(claims): Extension<JwtClaims>,
+) -> Result<Json<Vec<LinkedMinecraftAccount>>, (StatusCode, String)> {
+    crate::actions::image_access::linked_minecraft_accounts(&claims.sub)
+        .await
+        .map(Json)
+        .map_err(|error| {
+            error!("Unable to list linked Minecraft accounts: {}", error);
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Comptes Minecraft indisponibles.".into(),
+            )
+        })
+}
 
 /// Generates a Minecraft summary image for a specific player.
 #[utoipa::path(

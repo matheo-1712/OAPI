@@ -50,6 +50,7 @@ use utoipa_swagger_ui::SwaggerUi;
         handlers::discord_handler::create_discord_summary_by_id,
         handlers::discord_handler::create_my_discord_summary,
         handlers::minecraft_handler::create_minecraft_summary_by_id,
+        handlers::minecraft_handler::my_accounts,
         handlers::monitoring_handler::get_monitoring_status,
         handlers::monitoring_handler::check_single_service
     ),
@@ -84,6 +85,7 @@ use utoipa_swagger_ui::SwaggerUi;
         models::DiscordChannel,
         models::DiscordVoiceConnection,
         models::MinecraftPlayer,
+        models::LinkedMinecraftAccount,
         models::MinecraftStats,
         models::Server,
         models::monitoring::MonitoringResponse,
@@ -263,6 +265,7 @@ fn update_openapi_paths(openapi: &mut utoipa::openapi::OpenApi, config: &config:
             || path.starts_with("/badges/")
             || path.starts_with("/investor/")
             || path.starts_with("/discord/")
+            || path.starts_with("/minecraft/")
             || path.starts_with("/friends/")
             || path.starts_with("/generated_images/")
             || path == "/auth/me"
@@ -324,6 +327,7 @@ mod openapi_tests {
             ("/admin/users", "get"),
             ("/investor/stats", "get"),
             ("/discord/stats/me", "get"),
+            ("/minecraft/accounts/me", "get"),
             ("/admin/discord/stats", "get"),
             ("/badges/me/refresh", "post"),
             ("/badges/players/{player}/refresh", "post"),
@@ -356,7 +360,7 @@ mod openapi_tests {
             json["paths"][&personal_image_path]["post"]["security"][0],
             serde_json::json!({"session_cookie":[]})
         );
-        assert_eq!(json["paths"].as_object().unwrap().len(), 32);
+        assert_eq!(json["paths"].as_object().unwrap().len(), 33);
         for item in json["paths"].as_object().unwrap().values() {
             for operation in item.as_object().unwrap().values() {
                 assert!(operation["responses"]["429"].is_object());

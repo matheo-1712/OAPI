@@ -1117,6 +1117,83 @@ mod tests {
         fs::remove_dir(directory).unwrap();
     }
 
+    /// Rewrites the example cards shown on the website, with invented data:
+    /// `cargo test regenerate_public_examples -- --ignored`
+    #[tokio::test]
+    #[ignore = "writes public/examples and downloads two default avatars"]
+    async fn regenerate_public_examples() {
+        crate::config::init();
+        fs::create_dir_all("public/examples").unwrap();
+        let publish = |card: ImageResponse, directory: &str, name: &str| {
+            let generated = card.url.trim_start_matches('/').to_owned();
+            fs::copy(generated, format!("public/examples/{name}")).unwrap();
+            fs::remove_dir_all(directory).unwrap();
+        };
+
+        let user: DiscordUser = serde_json::from_value(serde_json::json!({
+            "id": "example", "discord_id": "1", "username": "Loutre", "discord_tag": "loutre.exemple",
+            "avatar_url": "https://cdn.discordapp.com/embed/avatars/0.png",
+            "joined_at": "2024-03-12T00:00:00Z",
+            "roles": [
+                {"id": "1", "name": "Loutre", "color": "#8acdd8"},
+                {"id": "2", "name": "Loutre Bavarde", "color": "#f1e3aa"}
+            ]
+        }))
+        .unwrap();
+        let channel = |name: &str| crate::models::discord_activity::ChannelTotal {
+            id: "1".into(),
+            name: name.into(),
+            message_count: 0,
+            vocal_hours: 0.0,
+        };
+        let activity = crate::models::discord_activity::DiscordActivity {
+            total_messages: 4210,
+            total_vocal_hours: 186.5,
+            undated_records: 0,
+            undated_messages: 0,
+            undated_vocal_hours: 0.0,
+            daily_complete: true,
+            record_messages_day: None,
+            record_vocal_day: None,
+            favorite_text_channel: Some(channel("général")),
+            favorite_voice_channel: Some(channel("La rivière")),
+            top_voice_companion: Some(crate::models::discord_activity::VoiceCompanion {
+                id: "2".into(),
+                username: "Castor".into(),
+                records_together: 1,
+            }),
+            channel_counters_complete: true,
+            daily: Vec::new(),
+            fetched_at: String::new(),
+        };
+        let card = generate_discord_profile(user, &activity).await.unwrap();
+        publish(card, "generated_images/discord_summary/1", "discord.png");
+
+        // MHF_Steve, Mojang's reserved profile for the default skin.
+        let uuid = "c06f89064c8a49119c29ea1dbd1aab82";
+        let directory = format!("{}/{uuid}", paths::MINECRAFT_SUMMARY_DIR);
+        assert!(!Path::new(&directory).exists());
+        let stats = |server: &str, playtime: i64| {
+            serde_json::json!({
+                "id": server, "server": server, "account_id": uuid, "playtime": playtime,
+                "deaths": 21, "mob_kills": 1840, "player_kills": 0, "blocks_mined": 48210,
+                "blocks_placed": 31675, "total_distance": 412_300.0, "distance_walked": 0.0,
+                "distance_elytra": 0.0, "distance_fligth": 0.0
+            })
+        };
+        let player: MinecraftPlayer = serde_json::from_value(serde_json::json!({
+            "id": "example", "discord_user": "1", "platform": "java", "account_id": uuid,
+            "playername": "Loutre", "first_connected_at": "2024-03-15T00:00:00Z",
+            "last_connected_at": "2026-01-01T00:00:00Z",
+            "stats": [stats("a", 9_000_000), stats("b", 3_200_000)],
+            "server_names": {"a": "La Vanilla", "b": "Cobblemon"},
+            "server_colors": {"a": "#2ecc71", "b": "#e67e22"}
+        }))
+        .unwrap();
+        let card = generate_minecraft_profile(player).await.unwrap();
+        publish(card, &directory, "minecraft.png");
+    }
+
     #[test]
     fn identifiers_reject_traversal_and_malformed_uuids() {
         assert!(valid_uuid("12345678-1234-1234-1234-1234567890ab"));

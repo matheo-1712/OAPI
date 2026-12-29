@@ -22,6 +22,16 @@ pub fn static_routes() -> Router {
         .route_service("/index.html", ServeFile::new("public/index.html"))
         .route_service("/monitoring.html", ServeFile::new("public/monitoring.html"))
         .route_service("/theme.css", ServeFile::new("public/theme.css"))
+        .route_service("/theme.js", ServeFile::new("public/theme.js"))
+        .route_service("/session.js", ServeFile::new("public/session.js"))
+        .route_service(
+            "/examples/discord.png",
+            ServeFile::new("public/examples/discord.png"),
+        )
+        .route_service(
+            "/examples/minecraft.png",
+            ServeFile::new("public/examples/minecraft.png"),
+        )
         .route_service("/api-client.js", ServeFile::new("public/api-client.js"))
         .route_service("/explorer.js", ServeFile::new("public/explorer.js"))
         .route_service("/tools.js", ServeFile::new("public/tools.js"))
@@ -112,6 +122,10 @@ pub fn api_routes() -> Router {
         .route(
             &routes.minecraft_summary,
             post(minecraft_handler::create_minecraft_summary_by_id),
+        )
+        .route(
+            "/minecraft/accounts/me",
+            get(minecraft_handler::my_accounts),
         )
         .route_layer(axum::middleware::from_fn(middleware::require_auth));
 
@@ -262,6 +276,39 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn linked_minecraft_accounts_require_a_session() {
+        config::init();
+        let response = api_routes()
+            .oneshot(
+                Request::builder()
+                    .uri("/minecraft/accounts/me")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn every_asset_used_by_the_pages_is_served() {
+        for path in [
+            "/theme.css",
+            "/theme.js",
+            "/session.js",
+            "/api-client.js",
+            "/examples/discord.png",
+            "/examples/minecraft.png",
+        ] {
+            let response = static_routes()
+                .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+        }
     }
 
     #[tokio::test]

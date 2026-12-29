@@ -2,131 +2,86 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Le portail OAPI de l’Antre des Loutres : badges, profils Discord et Minecraft, monitoring et outils communautaires.">
-    <title>OAPI — Antre des Loutres</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Otter API, l’API de l’Antre des Loutres : cartes de profil Discord et Minecraft, monitoring et documentation.">
+    <title>Otter API — Antre des Loutres</title>
     <link rel="stylesheet" href="/theme.css">
+    <script src="/theme.js"></script>
 </head>
 <body>
-    <div class="shell">
-<a class="skip" href="#main">Aller au contenu</a><header class="topbar"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">◈</span><span>Antre des Loutres<small>OAPI · Portail communautaire</small></span></a><nav class="top-links" aria-label="Navigation principale"><a href="/" aria-current="page">Accueil</a><a href="/tools.html">Atelier</a><a href="/explorer.html">API</a><a href="/monitoring.html">Monitoring</a><a href="/api/auth/login?return_to=/tools.html">Connexion Discord</a><a href="https://antredesloutres.fr/">Le site de l’Antre ↗</a></nav></header>
+    <a class="skip" href="#main">Aller au contenu</a>
+    <header class="topbar">
+        <a class="brand" href="/" aria-current="page">Otter API</a>
+        <nav class="top-links" aria-label="Navigation principale">
+            <a href="/tools.html">Mes cartes</a>
+            <a href="/explorer.html">API</a>
+            <a href="/monitoring.html">Monitoring</a>
+            <span id="account-name" class="account-name" hidden></span>
+            <a id="account-link" href="/api/auth/login?return_to=/">Connexion</a>
+        </nav>
+    </header>
     <main id="main">
-        <section class="hero" aria-labelledby="welcome-title">
-            <div><span class="eyebrow">Un même antre. Tous vos outils.</span><h1 id="welcome-title">Votre communauté,<br>à portée de <em>loutre.</em></h1><p>Retrouvez vos badges, vos profils et les services qui font vivre l’Antre des Loutres.</p><div class="actions"><a class="button" href="https://antredesloutres.fr/">Découvrir l’Antre des Loutres <span aria-hidden="true">↗</span></a><a class="button secondary" href="#services">Explorer les outils <span aria-hidden="true">↓</span></a></div></div>
-            <div class="orbit" aria-hidden="true"><span class="orbit-label one">Discord / Minecraft</span><div class="core"><strong>OAPI</strong><span>L’ANTRE CONNECTÉ</span></div><span class="orbit-label two">&lt;/&gt; Fait par des loutres</span><span class="orbit-label three">Pour les loutres.</span></div>
-        </section>
-        <section id="services" aria-labelledby="services-title"><div class="section-heading"><h2 id="services-title">Les portes de l’Antre</h2><span>Choisissez votre prochaine escale</span></div>
-        <nav class="services" aria-label="Services">
-            <a class="service" href="/monitoring.html"><span class="icon" aria-hidden="true">⌁</span><strong>Monitoring</strong><p>La disponibilité des bots, serveurs Minecraft et services, en un coup d’œil.</p><span class="go">Voir les services ↗</span></a>
-            <a class="service" href="/tools.html"><span class="icon" aria-hidden="true">◇</span><strong>Atelier</strong><p>Générez vos cartes Discord et Minecraft et consultez votre activité.</p><span class="go">Ouvrir l’atelier ↗</span></a>
-            <a class="service" href="#badges-title"><span class="icon" aria-hidden="true">◎</span><strong>Mes badges</strong><p>Découvrez les récompenses de votre activité Discord et Minecraft.</p><span class="go">Retrouver mes badges ↓</span></a>
-            <a class="service" href="/explorer.html"><span class="icon" aria-hidden="true">&lt;/&gt;</span><strong>Documentation API</strong><p>Les routes et leurs paramètres pour construire avec OAPI.</p><span class="go">Explorer les routes ↗</span></a>
-        </nav></section>
-        <div class="actions"><a class="button" href="/tools.html">Ouvrir l’atelier : cartes & activité ↗</a><a class="button secondary" href="/swagger-ui">Documentation Swagger ↗</a></div>
-        <div class="member-area">
-        <section class="panel" aria-labelledby="badges-title">
-            <span class="eyebrow">Votre aventure</span>
-            <h2 id="badges-title">Mes badges</h2>
-            <p id="badge-session" role="status">Vérification de votre connexion…</p>
-            <a id="badge-login" href="/api/auth/login?return_to=/" hidden>Se connecter avec Discord</a>
-            <div id="badge-controls" hidden>
-                <p>Retrouvez les badges débloqués par votre activité Discord et vos comptes Minecraft liés.</p>
-                <button id="refresh-badges" type="button" disabled>Rafraîchir mes badges</button>
+        <div class="band">
+            <div class="wrap">
+                <h1>Otter API</h1>
+                <p>L’API de l’Antre des Loutres : cartes de profil et état des serveurs.</p>
             </div>
-            <p id="badge-status" role="status" aria-live="polite"></p>
-            <ul id="new-badges" class="badge-grid" aria-label="Nouveaux badges obtenus"></ul>
-        </section>
-        <section class="panel" aria-labelledby="profile-title"><span class="eyebrow">Discord & Minecraft</span><h2 id="profile-title">Vos aventures ont un profil.</h2><p>Retrouvez vos statistiques communautaires dans des cartes de profil Discord et Minecraft. Générez vos cartes et consultez votre activité depuis l’atelier.</p><div class="actions"><a class="button secondary" href="/tools.html">Créer ma carte ↗</a></div></section>
+        </div>
+        <div class="wrap content">
+            <section aria-labelledby="cards-title">
+                <h2 id="cards-title">Cartes de profil</h2>
+                <div class="tool-grid examples">
+                    <div>
+                        <figure>
+                            <img src="/examples/discord.png" width="1100" height="650" alt="Exemple de carte Discord, avec des données fictives">
+                            <figcaption>Exemple. Messages, temps vocal, salons préférés et rôles.</figcaption>
+                        </figure>
+                        <a class="button" href="/tools.html#discord-title">Créer ma carte Discord</a>
+                    </div>
+                    <div>
+                        <figure>
+                            <img src="/examples/minecraft.png" width="1100" height="650" alt="Exemple de carte Minecraft, avec des données fictives">
+                            <figcaption>Exemple. Temps de jeu, blocs, distance et serveurs préférés.</figcaption>
+                        </figure>
+                        <a class="button" href="/tools.html#minecraft-title">Créer ma carte Minecraft</a>
+                    </div>
+                </div>
+            </section>
+            <nav class="tools" aria-labelledby="services-title">
+                <h2 id="services-title">Serveurs et API</h2>
+                <ul class="link-list">
+                    <li><a href="/monitoring.html"><strong>Monitoring</strong><span>Savoir si un bot, un serveur Minecraft ou un site est en ligne</span></a></li>
+                    <li><a href="/explorer.html"><strong>Routes de l’API</strong><span>Chercher une route, ses paramètres et la tester</span></a></li>
+                    <li><a href="/swagger-ui"><strong>Swagger</strong><span>Documentation OpenAPI complète</span></a></li>
+                </ul>
+            </nav>
         </div>
     </main>
-    <footer class="footer"><span>© 2026 Antre des Loutres · OAPI</span><span><a href="/explorer.html">Explorer l’API</a> · <a href="https://antredesloutres.fr/">L’Antre des Loutres ↗</a></span></footer>
-    </div>
-    <script>
-        const badgeButton = document.getElementById('refresh-badges');
-        const badgeStatus = document.getElementById('badge-status');
-        const badgeList = document.getElementById('new-badges');
-        const badgeLogin = document.getElementById('badge-login');
-        const badgeControls = document.getElementById('badge-controls');
-
-        function showNewBadge(badge) {
-            const card = document.createElement('li');
-            card.className = 'badge-card';
-            if (badge.image_url) {
-                try {
-                    const url = new URL(badge.image_url, location.origin);
-                    if (['http:', 'https:'].includes(url.protocol)) {
-                        const image = document.createElement('img');
-                        image.src = url.href;
-                        image.alt = '';
-                        image.loading = 'lazy';
-                        image.referrerPolicy = 'no-referrer';
-                        image.addEventListener('error', () => { image.hidden = true; });
-                        card.append(image);
-                    }
-                } catch (_) { /* Keep the badge text if its image is unavailable. */ }
-            }
-            const title = document.createElement('h3');
-            title.textContent = badge.name;
-            const description = document.createElement('p');
-            description.textContent = badge.description;
-            const account = document.createElement('p');
-            account.className = 'badge-account';
-            account.textContent = `${badge.platform} · ${badge.account}`;
-            card.append(title, description, account);
-            badgeList.append(card);
-        }
-
-        async function refreshBadges() {
-            badgeButton.disabled = true;
-            badgeButton.textContent = 'Vérification en cours…';
-            badgeStatus.textContent = 'Vérification de vos statistiques Discord et Minecraft…';
-            badgeList.setAttribute('aria-busy', 'true');
-            try {
-                const response = await fetch('/api/badges/me/refresh', { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
-                if (response.status === 401) {
-                    badgeControls.hidden = true;
-                    badgeLogin.hidden = false;
-                    badgeStatus.textContent = 'Votre session a expiré. Reconnectez-vous pour rafraîchir vos badges.';
-                    return;
-                }
-                if (!response.ok) throw new Error('Refresh failed');
-                const result = await response.json();
-                if (!Array.isArray(result.new_badges) || !Array.isArray(result.failed_accounts) || !Number.isInteger(result.accounts_checked)) throw new Error('Invalid response');
-                badgeList.replaceChildren();
-                result.new_badges.forEach(showNewBadge);
-                badgeStatus.textContent = result.new_badges.length
-                    ? `${result.new_badges.length} nouveau(x) badge(s) obtenu(s) !`
-                    : result.failed_accounts.length ? 'Le rafraîchissement est incomplet.'
-                    : result.accounts_checked === 0 ? 'Aucun compte lié trouvé pour le moment.'
-                    : 'Vos badges sont à jour. Aucun nouveau badge pour le moment.';
-                if (result.failed_accounts.length) badgeStatus.textContent += ` Impossible de vérifier : ${result.failed_accounts.join(', ')}. Réessayez.`;
-                if (result.accounts_checked > 0) badgeStatus.textContent += ` ${result.accounts_checked} compte(s) vérifié(s).`;
-            } catch (_) {
-                badgeStatus.textContent = 'Le rafraîchissement est indisponible. Réessayez dans un instant.';
-            } finally {
-                badgeButton.disabled = false;
-                badgeButton.textContent = 'Rafraîchir mes badges';
-                badgeList.setAttribute('aria-busy', 'false');
-            }
-        }
-
-        badgeButton.addEventListener('click', refreshBadges);
-        async function loadBadgeSession() {
-            try {
-                const response = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
-                if (!response.ok) throw new Error('Session unavailable');
-                const session = await response.json();
-                badgeControls.hidden = !session.authenticated;
-                badgeLogin.hidden = Boolean(session.authenticated);
-                badgeButton.disabled = !session.authenticated;
-                document.getElementById('badge-session').textContent = session.authenticated
-                    ? `Connecté en tant que ${session.username}.` : 'Connectez-vous pour découvrir vos nouveaux badges.';
-            } catch (_) {
-                document.getElementById('badge-session').textContent = 'Connexion indisponible. Rechargez la page pour réessayer.';
-                badgeLogin.hidden = false;
-            }
-        }
-        loadBadgeSession();
-    </script>
+    <footer class="footer">
+        <div class="wrap">
+            <div>
+                <h2>Antre des Loutres</h2>
+                <p>© 2026 Antre des Loutres · Otter API</p>
+            </div>
+            <div>
+                <h2>Otter API</h2>
+                <ul>
+                    <li><a href="/tools.html">Mes cartes</a></li>
+                    <li><a href="/monitoring.html">Monitoring</a></li>
+                    <li><a href="/explorer.html">Routes de l’API</a></li>
+                    <li><a href="/swagger-ui">Swagger</a></li>
+                </ul>
+            </div>
+            <div>
+                <h2>Communauté</h2>
+                <ul>
+                    <li><a href="https://antredesloutres.fr/">antredesloutres.fr</a></li>
+                    <li><a href="https://discord.gg/k4ZBFVdntp">Discord</a></li>
+                    <li><a href="https://github.com/L-Antre-des-Loutres">GitHub</a></li>
+                </ul>
+            </div>
+        </div>
+    </footer>
+    <script src="/session.js" defer data-load></script>
 </body>
 </html>
