@@ -121,7 +121,8 @@ nombre de records mis à jour.
 
 Chaque changement de statistiques publie une nouvelle image et les anciennes restent
 lisibles pour les liens déjà distribués. Dans chaque dossier de propriétaire de
-`generated_images/discord_summary` et `generated_images/minecraft_summary`, la tâche
+`generated_images/discord_summary`, `generated_images/minecraft_summary` et
+`generated_images/trainer_card`, la tâche
 garde les 3 images les plus récentes ainsi que toutes celles de moins de 7 jours, et
 supprime les fichiers temporaires (`.tmp`) de plus d'une heure. `processed` compte les
 dossiers parcourus, `failed` liste ceux en échec.

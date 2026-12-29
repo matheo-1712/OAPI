@@ -14,7 +14,7 @@ Le reste de la feuille n’utilise que les rôles. `public/theme.js` applique le
 ## Pages
 
 - `/` : deux accueils dans la même page. Un visiteur voit les exemples de cartes. Un membre connecté voit son profil, avec des onglets. **Activité** (`/#activite`) : avatar, rôle, totaux, salons favoris, activité des 30 derniers jours et records, lus par `public/home.js` depuis `GET /api/discord/stats/me`.
-  **Mes cartes** (`/#cartes`, `public/tools.js`) : cartes Discord et Minecraft. La dernière carte générée est affichée avec sa date ; sans carte, un exemple fictif la remplace. Le joueur choisit parmi ses comptes liés (`GET /api/minecraft/accounts/me`). La saisie d’un UUID est réservée aux administrateurs ou au cas où cette liste est indisponible. L’ancienne adresse `/tools.html` redirige vers cet onglet.
+  **Mes cartes** (`/#cartes`, `public/tools.js`) : cartes Discord, Minecraft et carte de dresseur Cobblemon. La dernière carte générée est affichée avec sa date ; sans carte, un exemple fictif la remplace. Le joueur choisit parmi ses comptes liés (`GET /api/minecraft/accounts/me`). La saisie d’un UUID est réservée aux administrateurs ou au cas où cette liste est indisponible. L’ancienne adresse `/tools.html` redirige vers cet onglet.
 - `/explorer.html` : catalogue issu de `/api-docs/openapi.json`, filtrable par texte, méthode et catégorie. Une route ouverte montre ses paramètres et ses réponses ; les routes GET fixes peuvent être testées.
 - `/monitoring.html` : états groupés, actualisés toutes les 30 secondes.
 

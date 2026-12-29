@@ -32,6 +32,7 @@ pub async fn linked_minecraft_accounts(
     let mut accounts = linked_with_client(&pb, discord_id).await?;
     for account in &mut accounts {
         account.card = latest_card(paths::MINECRAFT_SUMMARY_DIR, &account.uuid).await;
+        account.trainer_card = latest_card(paths::TRAINER_CARD_DIR, &account.uuid).await;
     }
     Ok(accounts)
 }
@@ -63,6 +64,7 @@ async fn linked_with_client(
                 uuid: uuid.to_owned(),
                 playername: player["playername"].as_str().unwrap_or(uuid).to_owned(),
                 card: None,
+                trainer_card: None,
             })
         })
         .collect())
@@ -139,6 +141,7 @@ mod tests {
                 uuid: "123456781234123412341234567890ab".into(),
                 playername: "Loutre".into(),
                 card: None,
+                trainer_card: None,
             }]
         );
         players.assert_async().await;

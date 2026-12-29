@@ -37,6 +37,9 @@ pub struct MinecraftPlayer {
     /// PocketBase file name of the player's head image (empty when absent).
     #[serde(default)]
     pub head: String,
+    /// PocketBase file name of the player's skin texture (empty when absent).
+    #[serde(default)]
+    pub skin: String,
 }
 /// Minecraft account linked to the connected Discord user.
 #[derive(Serialize, ToSchema, Clone, Debug, PartialEq)]
@@ -45,6 +48,8 @@ pub struct LinkedMinecraftAccount {
     pub playername: String,
     /// Latest card already generated for this account.
     pub card: Option<super::ImageResponse>,
+    /// Latest Cobblemon trainer card already generated for this account.
+    pub trainer_card: Option<super::ImageResponse>,
 }
 
 /// Collection : players_stats

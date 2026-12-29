@@ -32,6 +32,10 @@ pub fn static_routes() -> Router {
             "/examples/minecraft.png",
             ServeFile::new("public/examples/minecraft.png"),
         )
+        .route_service(
+            "/examples/trainer.png",
+            ServeFile::new("public/examples/trainer.png"),
+        )
         .route_service("/api-client.js", ServeFile::new("public/api-client.js"))
         .route_service("/explorer.js", ServeFile::new("public/explorer.js"))
         .route_service("/tools.js", ServeFile::new("public/tools.js"))
@@ -127,6 +131,10 @@ pub fn api_routes() -> Router {
         .route(
             &routes.minecraft_summary,
             post(minecraft_handler::create_minecraft_summary_by_id),
+        )
+        .route(
+            "/minecraft/trainer-card/:uuid",
+            post(minecraft_handler::create_trainer_card),
         )
         .route(
             "/minecraft/accounts/me",
@@ -326,6 +334,7 @@ mod tests {
             "/tools.js",
             "/examples/discord.png",
             "/examples/minecraft.png",
+            "/examples/trainer.png",
         ] {
             let response = static_routes()
                 .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())

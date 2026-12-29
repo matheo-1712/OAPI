@@ -112,6 +112,19 @@
                             <button id="minecraft-generate" type="submit">Générer ma carte</button>
                         </form>
                     </section>
+                    <section class="card" aria-labelledby="trainer-title">
+                        <h2 id="trainer-title">Carte de dresseur Cobblemon</h2>
+                        <div id="trainer-result" class="tool-output">
+                            <img src="/examples/trainer.png" width="1100" height="650" alt="Exemple de carte de dresseur, avec des données fictives">
+                            <p>Exemple avec des données fictives.</p>
+                        </div>
+                        <p id="trainer-status" role="status" aria-live="polite"></p>
+                        <form id="trainer-form">
+                            <div id="trainer-choice" hidden><label for="trainer-account">Compte Minecraft</label><select id="trainer-account"></select></div>
+                            <div id="trainer-manual" hidden><label for="trainer-uuid">UUID du joueur</label><input id="trainer-uuid" autocomplete="off" spellcheck="false" placeholder="12345678-1234-1234-1234-1234567890ab"></div>
+                            <button id="trainer-generate" type="submit">Générer ma carte</button>
+                        </form>
+                    </section>
                 </div>
             </div>
             <div class="session guest">
@@ -134,6 +147,13 @@
                             <figcaption>Exemple. Temps de jeu, blocs, distance et serveurs préférés.</figcaption>
                         </figure>
                         <a class="button" href="/api/auth/login?return_to=/%23cartes">Créer ma carte Minecraft</a>
+                    </div>
+                    <div>
+                        <figure>
+                            <img src="/examples/trainer.png" width="1100" height="650" alt="Exemple de carte de dresseur Cobblemon, avec des données fictives">
+                            <figcaption>Exemple. Pokédex, captures, combats, skin en 3D et équipe Cobblemon.</figcaption>
+                        </figure>
+                        <a class="button" href="/api/auth/login?return_to=/%23cartes">Créer ma carte de dresseur</a>
                     </div>
                 </div>
             </section>

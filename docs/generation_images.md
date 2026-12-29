@@ -1,6 +1,6 @@
 # Service de Génération d'Images
 
-Le service de génération d'images (`src/services/image_service.rs`) crée dynamiquement des visuels haute fidélité pour les profils Discord et Minecraft.
+Le service de génération d'images (`src/services/image_service.rs`) crée dynamiquement des visuels haute fidélité pour les profils Discord et Minecraft. La carte de dresseur Cobblemon est dessinée par `src/services/trainer_card.rs`, avec le même cache.
 
 ---
 
@@ -8,11 +8,11 @@ Le service de génération d'images (`src/services/image_service.rs`) crée dyna
 
 Le service utilise un cache intelligent pour minimiser l'utilisation du CPU et de la bande passante.
 
-1.  **Organisation** : Les images sont stockées dans `generated_images/` dans des sous-dossiers spécifiques (`discord_summary/` ou `minecraft_summary/`) par identifiant unique (`discord_id` ou `account_id`).
+1.  **Organisation** : Les images sont stockées dans `generated_images/` dans des sous-dossiers spécifiques (`discord_summary/`, `minecraft_summary/` ou `trainer_card/`) par identifiant unique (`discord_id` ou `account_id`).
 2.  **Hash de Contenu** : Un hash SHA-256 est généré à partir de **toutes les données** du profil (pseudo, statistiques, badges, serveurs).
 3.  **Vérification** : Si le fichier `{hash}.png` existe, il est servi immédiatement.
 4.  **Écriture atomique** : le PNG temporaire est finalisé avant publication. Les erreurs remontent au client ; les versions précédentes restent disponibles pour les téléchargements concurrents.
-5.  **Dernière carte** : `GET /api/discord-summary/me` renvoie la dernière carte Discord déjà générée (`204` s’il n’y en a pas) et `GET /api/minecraft/accounts/me` celle de chaque compte lié (`card`), sans rien générer. `generated_at` vient de la date de modification du fichier ; une nouvelle demande la met à jour, même si les données n’ont pas changé. Cette date doit donc être conservée lors d’une copie de `generated_images/`.
+5.  **Dernière carte** : `GET /api/discord-summary/me` renvoie la dernière carte Discord déjà générée (`204` s’il n’y en a pas) et `GET /api/minecraft/accounts/me` celles de chaque compte lié (`card` et `trainer_card`), sans rien générer. `generated_at` vient de la date de modification du fichier ; une nouvelle demande la met à jour, même si les données n’ont pas changé. Cette date doit donc être conservée lors d’une copie de `generated_images/`.
 
 ---
 
@@ -28,6 +28,14 @@ Le service utilise un cache intelligent pour minimiser l'utilisation du CPU et d
 - **Stats** : Playtime, Distance (en blocs), Blocs minés/posés, Morts et Kills.
 - **Spécificités** : Affiche les **3 serveurs préférés** sous forme de badges colorés selon la couleur du serveur dans la base de données.
 
+### 3. Carte de dresseur Cobblemon
+`POST /api/minecraft/trainer-card/{uuid}` ; `404` si le joueur n’a aucune ligne `cobblemon_stats`.
+- **Monde** : celui de la ligne `cobblemon_stats` mise à jour le plus récemment. Pokédex, captures et combats en viennent ; le temps de jeu vient de `players_stats` pour ce même serveur.
+- **Skin** : personnage entier en 3D, dessiné par `skin_render::render_body` depuis le fichier `skin` de PocketBase, sinon depuis mc-heads.net. Bras fins, couches extérieures et anciens skins 64x32 sont gérés.
+- **Équipe** : les lignes `cobblemon_pokemon` dont `location` vaut `party`. Les sprites viennent de play.pokemonshowdown.com : la forme exacte, sinon l’espèce. Une espèce ajoutée par le serveur n’a pas de sprite et affiche une Poké Ball.
+- **Numéro** : tiré des quatre premiers caractères de l’UUID, donc toujours le même.
+- **Image manquante** : la carte est publiée sans elle, et la demande suivante essaie de nouveau.
+
 ---
 
 ## Détails Techniques du Dessin
@@ -41,10 +49,11 @@ Le service utilise un cache intelligent pour minimiser l'utilisation du CPU et d
 
 ## Exemples du site
 
-`public/examples/discord.png` et `minecraft.png` sont produits par ce service avec des données fictives. Après un changement du rendu, les régénérer avec :
+`public/examples/discord.png`, `minecraft.png` et `trainer.png` sont produits par ce service avec des données fictives. Après un changement du rendu, les régénérer avec :
 
 ```
 cargo test regenerate_public_examples -- --ignored
+cargo test regenerate_trainer_example -- --ignored
 ```
 
 ---

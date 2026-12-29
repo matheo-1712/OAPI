@@ -15,7 +15,7 @@ use axum::{
     path = "/generated_images/{kind}/{owner}/{filename}",
     tag = "Images",
     params(
-        ("kind" = String, Path, description = "discord_summary or minecraft_summary"),
+        ("kind" = String, Path, description = "discord_summary, minecraft_summary or trainer_card"),
         ("owner" = String, Path, description = "Discord ID or Minecraft UUID"),
         ("filename" = String, Path, description = "64-character hexadecimal hash followed by .png")
     ),
@@ -45,7 +45,7 @@ pub async fn get_image(
             }
             paths::DISCORD_SUMMARY_DIR
         }
-        "minecraft_summary" if valid_uuid(&owner) => {
+        "minecraft_summary" | "trainer_card" if valid_uuid(&owner) => {
             match crate::actions::image_access::can_access_minecraft(&owner, &claims).await {
                 Ok(true) => {}
                 Ok(false) => return StatusCode::FORBIDDEN.into_response(),
@@ -54,7 +54,11 @@ pub async fn get_image(
                     return StatusCode::SERVICE_UNAVAILABLE.into_response();
                 }
             }
-            paths::MINECRAFT_SUMMARY_DIR
+            if kind == "trainer_card" {
+                paths::TRAINER_CARD_DIR
+            } else {
+                paths::MINECRAFT_SUMMARY_DIR
+            }
         }
         _ => return StatusCode::NOT_FOUND.into_response(),
     };

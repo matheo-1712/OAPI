@@ -34,7 +34,7 @@ const COLOR_SEPARATOR: [u8; 4] = [40, 41, 45, 255];
 
 const FONT_DATA: &[u8] = include_bytes!("../../public/font/ARIAL.TTF");
 /// Parsed once for every generated image.
-static FONT: std::sync::LazyLock<Font<'static>> =
+pub(super) static FONT: std::sync::LazyLock<Font<'static>> =
     std::sync::LazyLock::new(|| Font::try_from_bytes(FONT_DATA).expect("Error loading FONT"));
 
 struct Rect {
@@ -778,7 +778,12 @@ pub fn valid_uuid(uuid: &str) -> bool {
                     .all(|&index| uuid.as_bytes()[index] == b'-')))
 }
 
-fn card(directory: &str, owner: &str, file_name: &str, date: SystemTime) -> ImageResponse {
+pub(super) fn card(
+    directory: &str,
+    owner: &str,
+    file_name: &str,
+    date: SystemTime,
+) -> ImageResponse {
     ImageResponse {
         url: format!("/{directory}/{owner}/{file_name}"),
         generated_at: chrono::DateTime::<chrono::Utc>::from(date).to_rfc3339(),
@@ -786,7 +791,7 @@ fn card(directory: &str, owner: &str, file_name: &str, date: SystemTime) -> Imag
 }
 
 /// The modification date of a card is its generation date, and the cleanup keeps the newest.
-async fn mark_current(file_path: std::path::PathBuf) {
+pub(super) async fn mark_current(file_path: std::path::PathBuf) {
     let touched = tokio::task::spawn_blocking(move || {
         fs::File::options()
             .write(true)
@@ -826,7 +831,7 @@ pub async fn latest_card(directory: &str, owner: &str) -> Option<ImageResponse> 
 }
 
 /// PNG encoding and the fsync are CPU and disk bound: run them off the async workers.
-async fn persist_in_background(
+pub(super) async fn persist_in_background(
     img: RgbaImage,
     file_path: std::path::PathBuf,
 ) -> Result<(), String> {
@@ -975,7 +980,7 @@ fn draw_pill_high_fidelity(
     width
 }
 
-fn draw_text_rgba(
+pub(super) fn draw_text_rgba(
     img: &mut RgbaImage,
     font: &Font,
     text: &str,
@@ -1010,7 +1015,15 @@ fn draw_text_rgba(
     }
 }
 
-fn draw_text_centered_rgba(
+/// Width in pixels of a line of text.
+pub(super) fn text_width(font: &Font, text: &str, scale: Scale) -> i32 {
+    font.layout(text, scale, rusttype::point(0.0, 0.0))
+        .filter_map(|glyph| glyph.pixel_bounding_box().map(|b| b.max.x))
+        .last()
+        .unwrap_or(0)
+}
+
+pub(super) fn draw_text_centered_rgba(
     img: &mut RgbaImage,
     font: &Font,
     text: &str,
@@ -1019,16 +1032,7 @@ fn draw_text_centered_rgba(
     scale: Scale,
     color: Rgba<u8>,
 ) {
-    let glyphs: Vec<_> = font
-        .layout(text, scale, rusttype::point(0.0, 0.0))
-        .collect();
-    let width = glyphs
-        .iter()
-        .rev()
-        .filter_map(|g| g.pixel_bounding_box().map(|b| b.max.x))
-        .next()
-        .unwrap_or(0);
-    let start_x = center_x - (width / 2);
+    let start_x = center_x - (text_width(font, text, scale) / 2);
     draw_text_rgba(img, font, text, start_x, y, scale, color);
 }
 

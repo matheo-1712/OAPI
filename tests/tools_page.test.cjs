@@ -51,7 +51,7 @@ function tools(generateError, accounts, latest = null) {
     const nodes = new Map(), requests=[], sessions=[];
     const element = () => ({ hidden:false,disabled:false,textContent:'',value:'',children:[],events:{},addEventListener(name,fn){this.events[name]=fn;},append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;},setAttribute(){},removeAttribute(){} });
     const get=id=>{ if(!nodes.has(id)) nodes.set(id,element()); return nodes.get(id); };
-    get('discord-result').children=['example']; get('minecraft-result').children=['example'];
+    for(const kind of ['discord','minecraft','trainer']) get(kind+'-result').children=['example'];
     const context=vm.createContext({ Intl, document:{getElementById:get,createElement:element}, location:{origin:'https://oapi.example'}, showSession:value=>sessions.push(value),
         OAPI:{ route:async name=>'/'+name, imageURL:value=>'https://oapi.example'+value,
             request:async (path,method)=>{ requests.push({path,method}); if(path==='/my_accounts'&&accounts) return accounts; if(method!=='POST') return latest; if(generateError) throw generateError; return {url:'/generated_images/a.png',generated_at:'2026-12-30T10:00:00Z'}; } }
@@ -112,6 +112,28 @@ test('cards already generated are shown with their date instead of the example',
     select.value=list[0].uuid; select.events.change();
     select.value=list[1].uuid; select.events.change();
     assert.match(member.get('minecraft-result').children[1].textContent,/30 décembre 2026/);
+});
+test('trainer cards have their own account, card and message without Cobblemon data', async () => {
+    const uuid='1'.repeat(32);
+    const list=()=>[{uuid,playername:'Loutre',card:null,trainer_card:{url:'/generated_images/trainer.png',generated_at:'2026-12-24T12:00:00Z'}}];
+    const open=async error=>{
+        const member=tools(error,list());
+        for(const kind of ['minecraft','trainer']) member.get(kind+'-account').value=uuid;
+        await member.context.openCards(false);
+        return member;
+    };
+    const member=await open(null);
+    assert.deepEqual([...member.get('minecraft-result').children],['example']);
+    assert.equal(member.get('trainer-result').children[0].alt,'Carte de dresseur Cobblemon');
+    member.get('trainer-form').events.submit({preventDefault(){}});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(member.requests.at(-1).path,'/create_trainer_card');
+    assert.match(member.get('trainer-result').children[1].textContent,/30 décembre 2026/);
+    assert.deepEqual([...member.get('minecraft-result').children],['example']);
+    const without=await open(Object.assign(new Error('HTTP 404'),{status:404}));
+    without.get('trainer-form').events.submit({preventDefault(){}});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.match(without.get('trainer-status').textContent,/données Cobblemon/);
 });
 test('members without a card keep the example', async () => {
     const member=tools(null,[]);

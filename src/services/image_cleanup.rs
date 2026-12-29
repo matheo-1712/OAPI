@@ -79,12 +79,16 @@ pub fn prune_root(root: &Path, now: SystemTime, summary: &mut TaskSummary) -> io
     Ok(())
 }
 
-/// Daily task: prunes Discord and Minecraft summary images.
+/// Daily task: prunes Discord, Minecraft and trainer cards.
 pub async fn prune_generated_images() -> Result<TaskSummary, String> {
     tokio::task::spawn_blocking(|| {
         let now = SystemTime::now();
         let mut summary = TaskSummary::default();
-        for root in [paths::DISCORD_SUMMARY_DIR, paths::MINECRAFT_SUMMARY_DIR] {
+        for root in [
+            paths::DISCORD_SUMMARY_DIR,
+            paths::MINECRAFT_SUMMARY_DIR,
+            paths::TRAINER_CARD_DIR,
+        ] {
             prune_root(Path::new(root), now, &mut summary)
                 .map_err(|e| format!("Unable to read {root}: {e}"))?;
         }

@@ -3,6 +3,7 @@
 // ──────────────────────────────────────────────
 pub const DISCORD_SUMMARY_DIR: &str = "generated_images/discord_summary";
 pub const MINECRAFT_SUMMARY_DIR: &str = "generated_images/minecraft_summary";
+pub const TRAINER_CARD_DIR: &str = "generated_images/trainer_card";
 
 #[cfg(test)]
 mod tests {

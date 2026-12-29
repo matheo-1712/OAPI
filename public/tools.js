@@ -6,7 +6,13 @@ function sessionExpired(error) {
     if (error.status === 401) globalThis.showSession?.({ authenticated: false });
 }
 const cardDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
-const examples = Object.fromEntries(['discord', 'minecraft'].map(kind => [kind, [...byId(kind + '-result').children]]));
+// Cards made for a Minecraft account: where /minecraft/accounts/me keeps the last one, and what generates it.
+const accountCards = {
+    minecraft: { field: 'card', operation: 'create_minecraft_summary_by_id' },
+    trainer: { field: 'trainer_card', operation: 'create_trainer_card' }
+};
+const cardNames = { discord: 'Carte de profil Discord', minecraft: 'Carte de profil Minecraft', trainer: 'Carte de dresseur Cobblemon' };
+const examples = Object.fromEntries(Object.keys(cardNames).map(kind => [kind, [...byId(kind + '-result').children]]));
 let accounts = [];
 
 // Shows a generated card with its date, or the example when there is none yet.
@@ -16,7 +22,7 @@ function showCard(kind, card) {
     if (!card) return output.replaceChildren(...examples[kind]);
     const url = OAPI.imageURL(card.url, location.origin);
     const image = document.createElement('img');
-    image.alt = 'Carte de profil ' + (kind === 'discord' ? 'Discord' : 'Minecraft');
+    image.alt = cardNames[kind];
     image.width = 1100;
     image.height = 650;
     image.addEventListener('error', () => { byId(kind + '-status').textContent = 'L’aperçu de la carte est indisponible. Essayez de l’actualiser.'; });
@@ -36,13 +42,13 @@ function showCard(kind, card) {
     output.replaceChildren(image, date, links);
 }
 async function openCards(isAdmin) {
-    const outputs = Object.keys(examples).map(kind => byId(kind + '-result'));
     // Dimmed meanwhile: the example must not pass for the member's own card.
-    const load = (output, task) => {
-        output.setAttribute('aria-busy', 'true');
-        return task.finally(() => output.removeAttribute('aria-busy'));
+    const load = (kinds, task) => {
+        const outputs = kinds.map(kind => byId(kind + '-result'));
+        outputs.forEach(output => output.setAttribute('aria-busy', 'true'));
+        return task.finally(() => outputs.forEach(output => output.removeAttribute('aria-busy')));
     };
-    await Promise.all([load(outputs[0], loadDiscordCard()), load(outputs[1], loadMinecraftAccounts(isAdmin))]);
+    await Promise.all([load(['discord'], loadDiscordCard()), load(Object.keys(accountCards), loadMinecraftAccounts(isAdmin))]);
 }
 async function loadDiscordCard() {
     try {
@@ -53,7 +59,6 @@ async function loadDiscordCard() {
     }
 }
 async function loadMinecraftAccounts(isAdmin) {
-    const select = byId('minecraft-account');
     let failed = false;
     try {
         accounts = await OAPI.request(await OAPI.route('my_accounts'));
@@ -63,6 +68,13 @@ async function loadMinecraftAccounts(isAdmin) {
         accounts = [];
         failed = true;
     }
+    for (const kind of Object.keys(accountCards)) showAccounts(kind, isAdmin, failed);
+}
+// Fills the account list of one card and shows the card of the selected account.
+function showAccounts(kind, isAdmin, failed) {
+    const { field } = accountCards[kind];
+    const select = byId(kind + '-account');
+    const status = byId(kind + '-status');
     const options = accounts.map(account => [account.uuid, account.playername]);
     if (isAdmin && options.length) options.push(['', 'Autre joueur (UUID)…']);
     select.replaceChildren(...options.map(([value, label]) => {
@@ -71,19 +83,19 @@ async function loadMinecraftAccounts(isAdmin) {
         option.textContent = label;
         return option;
     }));
-    const showManual = () => { byId('minecraft-manual').hidden = !(failed || isAdmin) || Boolean(select.value); };
+    const showManual = () => { byId(kind + '-manual').hidden = !(failed || isAdmin) || Boolean(select.value); };
     const showAccount = () => {
         showManual();
-        byId('minecraft-status').textContent = '';
-        showCard('minecraft', accounts.find(account => account.uuid === select.value)?.card);
+        status.textContent = '';
+        showCard(kind, accounts.find(account => account.uuid === select.value)?.[field]);
     };
     select.addEventListener('change', showAccount);
-    byId('minecraft-choice').hidden = !options.length;
+    byId(kind + '-choice').hidden = !options.length;
     showAccount();
-    if (failed) byId('minecraft-status').textContent = 'Vos comptes liés n’ont pas pu être chargés. Vous pouvez saisir l’UUID du joueur.';
+    if (failed) status.textContent = 'Vos comptes liés n’ont pas pu être chargés. Vous pouvez saisir l’UUID du joueur.';
     else if (!options.length && !isAdmin) {
-        byId('minecraft-status').textContent = 'Aucun compte Minecraft n’est lié à votre compte Discord.';
-        byId('minecraft-generate').hidden = true;
+        status.textContent = 'Aucun compte Minecraft n’est lié à votre compte Discord.';
+        byId(kind + '-generate').hidden = true;
     }
 }
 async function generate(kind, operation, params = {}) {
@@ -94,20 +106,25 @@ async function generate(kind, operation, params = {}) {
     try {
         const card = await OAPI.request(await OAPI.route(operation, params), 'POST');
         const account = accounts.find(account => account.uuid === params.uuid);
-        if (account) account.card = card;
+        if (account) account[accountCards[kind].field] = card;
         status.textContent = 'Votre carte est à jour.';
         // Another account may have been selected while this one was being generated.
-        if (kind === 'discord' || !account || byId('minecraft-account').value === account.uuid) showCard(kind, card);
-    } catch (error) { status.textContent = error.message; sessionExpired(error); }
+        if (kind === 'discord' || !account || byId(kind + '-account').value === account.uuid) showCard(kind, card);
+    } catch (error) {
+        status.textContent = kind === 'trainer' && error.status === 404 ? 'Ce compte n’a pas encore de données Cobblemon.' : error.message;
+        sessionExpired(error);
+    }
     finally { button.disabled = false; }
 }
 byId('discord-generate').addEventListener('click', () => generate('discord', 'create_my_discord_summary'));
-byId('minecraft-form').addEventListener('submit', event => {
-    event.preventDefault();
-    const uuid = (byId('minecraft-account').value || byId('minecraft-uuid').value).trim();
-    if (!/^(?:[a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(uuid)) {
-        byId('minecraft-status').textContent = 'Saisissez un UUID Minecraft valide.';
-        return;
-    }
-    generate('minecraft', 'create_minecraft_summary_by_id', { uuid });
-});
+for (const [kind, { operation }] of Object.entries(accountCards)) {
+    byId(kind + '-form').addEventListener('submit', event => {
+        event.preventDefault();
+        const uuid = (byId(kind + '-account').value || byId(kind + '-uuid').value).trim();
+        if (!/^(?:[a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(uuid)) {
+            byId(kind + '-status').textContent = 'Saisissez un UUID Minecraft valide.';
+            return;
+        }
+        generate(kind, operation, { uuid });
+    });
+}

@@ -34,6 +34,8 @@ pub const DISCORD_IDENTITY_TOKEN_COLLECTION: &str = "discord_identity_token";
 pub const MINECRAFT_PLAYERS_COLLECTION: &str = "players";
 pub const MINECRAFT_STATS_COLLECTION: &str = "players_stats";
 pub const MINECRAFT_SERVERS_COLLECTION: &str = "servers";
+pub const COBBLEMON_STATS_COLLECTION: &str = "cobblemon_stats";
+pub const COBBLEMON_POKEMON_COLLECTION: &str = "cobblemon_pokemon";
 pub const PALWORLD_STATS_COLLECTION: &str = "palworld_stats";
 pub const PLATFORMS_COLLECTION: &str = "platforms";
 
