@@ -25,6 +25,11 @@ pub const LABEL_TOP_SERVERS: &str = "SERVEURS PRÉFÉRÉS";
 // ──────────────────────────────────────────────
 pub const DISCORD_USERS_COLLECTION: &str = "discord_users";
 pub const DISCORD_USER_STATS_COLLECTION: &str = "discord_user_stats";
+pub const PLAYER_SCREENSHOTS_COLLECTION: &str = "player_screenshots";
+pub const PLAYER_CONNECTIONS_COLLECTION: &str = "player_connections_logs";
+pub const POKEDEVINER_STATS_COLLECTION: &str = "pokedeviner_stats";
+pub const POKESILHOUETTE_GAMES_COLLECTION: &str = "pokesilhouette_games";
+pub const POKESILHOUETTE_SCORES_COLLECTION: &str = "pokesilhouette_scores";
 pub const DISCORD_FRIENDSHIPS_COLLECTION: &str = "discord_friendships";
 pub const DISCORD_IDENTITY_TOKEN_COLLECTION: &str = "discord_identity_token";
 

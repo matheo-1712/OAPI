@@ -41,6 +41,44 @@ pub struct VoiceCompanion {
     pub records_together: u64,
 }
 
+#[derive(Clone, Serialize, ToSchema, Default)]
+pub struct ActivityMonth {
+    /// 1 for January, 12 for December.
+    pub month: u32,
+    pub message_count: i64,
+    pub vocal_hours: f64,
+}
+
+/// Activity of one member during one calendar year, from dated records only.
+#[derive(Clone, Serialize, ToSchema)]
+pub struct YearActivity {
+    pub year: i32,
+    /// Years with dated activity, oldest first: the ones worth asking for.
+    pub available_years: Vec<i32>,
+    pub total_messages: i64,
+    pub total_vocal_hours: f64,
+    /// Days with at least one message or some voice time.
+    pub active_days: u64,
+    pub record_messages_day: Option<ActivityDay>,
+    /// Days above 24 hours are recording errors and are skipped.
+    pub record_vocal_day: Option<ActivityDay>,
+    /// First date considered for day records; older dates were imported and are unreliable.
+    pub records_since: String,
+    pub favorite_text_channel: Option<ChannelTotal>,
+    pub favorite_voice_channel: Option<ChannelTotal>,
+    pub top_voice_companion: Option<VoiceCompanion>,
+    /// Up to four members, the most regularly met in voice first.
+    pub voice_companions: Vec<VoiceCompanion>,
+    /// False when channel counters are missing; favorites use available counters only.
+    pub channel_counters_complete: bool,
+    /// Records without a usable date, whatever the year: they are counted in none.
+    pub undated_records: u64,
+    /// The twelve months, January first.
+    pub months: Vec<ActivityMonth>,
+    pub daily: Vec<ActivityDay>,
+    pub fetched_at: String,
+}
+
 #[derive(Clone, Serialize, ToSchema)]
 pub struct DiscordActivity {
     pub total_messages: i64,

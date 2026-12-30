@@ -1,6 +1,6 @@
 # Service de Génération d'Images
 
-Le service de génération d'images (`src/services/image_service.rs`) crée dynamiquement des visuels haute fidélité pour les profils Discord et Minecraft. La carte de dresseur Cobblemon est dessinée par `src/services/trainer_card.rs`, avec le même cache.
+Le service de génération d'images (`src/services/image_service.rs`) crée dynamiquement des visuels haute fidélité pour les profils Discord et Minecraft. La carte de dresseur Cobblemon est dessinée par `src/services/trainer_card.rs` et la rétrospective par `src/services/retrospective_card.rs`, avec le même cache.
 
 ---
 
@@ -8,7 +8,7 @@ Le service de génération d'images (`src/services/image_service.rs`) crée dyna
 
 Le service utilise un cache intelligent pour minimiser l'utilisation du CPU et de la bande passante.
 
-1.  **Organisation** : Les images sont stockées dans `generated_images/` dans des sous-dossiers spécifiques (`discord_summary/`, `minecraft_summary/` ou `trainer_card/`) par identifiant unique (`discord_id` ou `account_id`).
+1.  **Organisation** : Les images sont stockées dans `generated_images/` dans des sous-dossiers spécifiques (`discord_summary/`, `retrospective/`, `minecraft_summary/` ou `trainer_card/`) par identifiant unique (`discord_id` ou `account_id`).
 2.  **Hash de Contenu** : Un hash SHA-256 est généré à partir de **toutes les données** du profil (pseudo, statistiques, badges, serveurs).
 3.  **Vérification** : Si le fichier `{hash}.png` existe, il est servi immédiatement.
 4.  **Écriture atomique** : le PNG temporaire est finalisé avant publication. Les erreurs remontent au client ; les versions précédentes restent disponibles pour les téléchargements concurrents.
@@ -37,6 +37,22 @@ Le service utilise un cache intelligent pour minimiser l'utilisation du CPU et d
 - **Numéro** : tiré des quatre premiers caractères de l’UUID, donc toujours le même.
 - **Image manquante** : la carte est publiée sans elle, et la demande suivante essaie de nouveau.
 
+### 4. Rétrospective Discord 2026
+`POST /api/discord/retrospective/me` ; `404` si le membre n’a rien en 2026 : ni activité datée, ni partie, ni badge, ni connexion, ni Cobblemon, ni screenshot.
+- **Dessin** : Mateloutre et sa pancarte (`public/retrospective/2026.webp`, intégré au binaire), puis les stats sur des planches aux couleurs de l’illustration.
+- **Contenu** : jours actifs, messages, temps vocal, meilleur ami loutre, salons préférés, journée record et activité par mois. Le graphique montre les messages, ou les heures en vocal pour un membre qui n’a rien écrit.
+- **Gang de loutres** : les quatre membres rencontrés en vocal le plus grand nombre de jours de l’année (`vocal_with`), avec leur avatar. Le bot n’enregistre pas la durée passée ensemble : seuls les jours comptent. Un membre absent de `discord_users` garde le nom enregistré et une pastille avec son initiale.
+- **PokéDeviner** (`pokedeviner_stats`, année de `created`) : parties, Pokémon trouvés (`success_at` rempli), essais en moyenne sur les Pokémon trouvés, meilleure partie et taux de réussite.
+- **PokéSilhouette** : silhouettes trouvées, victoires (`rank` 1), temps moyen et record depuis `pokesilhouette_scores` ; parties lancées et trouvées depuis `pokesilhouette_games` (`host`). L’année est celle de `started_at` de la partie. Les calculs des deux jeux sont dans `src/services/mini_games.rs`.
+- **Badges** : badges différents reçus dans l’année (`date_received` de `badges_earned`), par le compte Discord ou un joueur lié, du plus récent au plus ancien. Ceux qui n’ont pas de place sont comptés (« +5 »).
+- **Connexions** : lignes `player_connections_logs` de l’année (`logged_at`) pour les comptes Minecraft liés, avec le nombre de jours et de serveurs, et le serveur le plus visité. Le journal commence le 24 mai 2026. La partie Minecraft n’existe que si un compte Minecraft est lié.
+- **Minecraft** (`players_stats`) : temps de jeu, blocs, mobs, morts et distance, additionnés sur **tous** les mondes des comptes liés. Ce sont des totaux depuis l’ouverture de chaque monde, que PocketBase ne découpe pas par année : ils dépassent 2026, et la carte l’indique. Ils ne suffisent pas à eux seuls pour obtenir une carte.
+- **Cobblemon** (`cobblemon_stats`, année de `created`) : captures, shiny, combats, évolutions et échanges additionnés sur les mondes, meilleur Pokédex, type le plus capturé. L’équipe (`cobblemon_pokemon`, `location` = `party`) est l’équipe actuelle du monde qui a le plus de captures. Ces compteurs sont aussi des totaux par monde.
+- **Screenshots** : nombre de lignes `player_screenshots` du membre (`discord_users`) dont `created_at` est en 2026, et une de ces images tirée au hasard à chaque demande, recadrée en 16:9, avec son nom, son serveur et sa date. Une image téléchargée peut faire 32 Mio et 8192 px de côté.
+- **Hauteur** : 2304 px au complet. Un panneau sans données n’est pas dessiné et la carte est plus courte ; sans aucun panneau, elle fait 650 px.
+- **Noms** : les emojis absents de la police sont retirés des pseudos et des salons.
+- **Autre année** : l’année est écrite sur la pancarte. Il faut une nouvelle illustration et changer `YEAR` et `ARTWORK`.
+
 ---
 
 ## Détails Techniques du Dessin
@@ -50,11 +66,12 @@ Le service utilise un cache intelligent pour minimiser l'utilisation du CPU et d
 
 ## Exemples du site
 
-`public/examples/discord.png`, `minecraft.png` et `trainer.png` sont produits par ce service avec des données fictives. Après un changement du rendu, les régénérer avec :
+`public/examples/discord.png`, `minecraft.png`, `trainer.png` et `retrospective.png` sont produits par ce service avec des données fictives. Après un changement du rendu, les régénérer avec :
 
 ```
 cargo test regenerate_public_examples -- --ignored
 cargo test regenerate_trainer_example -- --ignored
+cargo test regenerate_retrospective_example -- --ignored
 ```
 
 ---

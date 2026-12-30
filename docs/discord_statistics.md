@@ -3,6 +3,7 @@
 Routes sous le préfixe configuré (`/api` par défaut) :
 
 - `GET /discord/stats/me` : historique personnel, identité issue exclusivement du JWT `auth_token`. Tous les rôles connectés disposent du même accès personnel. Aucun identifiant de membre ne peut être fourni pour changer de cible.
+- `GET /discord/stats/me/{year}` : même historique personnel, limité à une année civile (voir [Statistiques par année](#statistiques-par-année)).
 - `GET /admin/discord/stats` : agrégation de tous les enregistrements Discord et statistiques complètes de chaque joueur, réservée au rôle `Admin`. `Normal` et `LoutreInvesti` n'y ont pas accès.
 
 La réponse globale conserve les champs cumulés à la racine et ajoute `players` : chaque entrée contient `id` (PocketBase), `discord_id`, `username` et `stats` (mêmes champs que la réponse personnelle, historique journalier compris). Les références PocketBase et Discord d'un même joueur sont regroupées. Les joueurs sans activité sont inclus avec des totaux nuls. Les références à des comptes supprimés restent incluses avec leur référence stockée dans `id` et une identité `null`. La liste est triée par `id` croissant et partage le cache global de 60 secondes.
@@ -17,7 +18,7 @@ Les enregistrements textuels sans compteur par salon donnent `channel_counters_c
 
 ## Protection contre les appels répétés
 
-- Quota global uniforme de 10 requêtes par minute et par route, par sujet JWT connecté ou IP anonyme, y compris pour les administrateurs. Il couvre toute l'application, Swagger et les fichiers statiques inclus. Les identifiants dynamiques appartiennent au même quota de route.
+- Quota de 10 requêtes par minute et par route (20 pour l’image du bot, `POST /discord/retrospective/{id}/image`), par sujet JWT connecté ou IP anonyme, y compris pour les administrateurs. Il couvre toute l'application, Swagger et les fichiers statiques inclus. Les identifiants dynamiques appartiennent au même quota de route.
 - Réponse `429` avec `Retry-After` lorsque le quota de la route est dépassé.
 - Cache interne de 60 secondes, isolé par compte avec une entrée globale distincte ; au plus 16 entrées. Les lectures identiques concurrentes réutilisent le même résultat. Le cache ne contourne jamais l'authentification ou le quota global.
 - Collecte des statistiques limitée à 15 secondes, pagination bornée à 200 pages de 500 lignes. Un historique trop grand ou invalide renvoie une erreur, jamais un résultat tronqué.
@@ -40,6 +41,41 @@ Les lignes sans `date_stats` exploitable restent incluses dans les totaux et les
 La date métier `2025-01-01` est réservée au cumul importé de l'ancien système 2025–2026 : ses messages et heures vocales restent inclus dans les totaux, mais cette ligne est exclue de `daily`, des records journaliers et des favoris de salons. Ses compteurs par salon manquants ne rendent pas les données modernes incomplètes.
 
 
+## Statistiques par année
+
+`GET /discord/stats/me/2026` renvoie `year`, `available_years`, `total_messages`, `total_vocal_hours`, `active_days`, `months` (douze entrées `{month, message_count, vocal_hours}`, janvier en premier), `daily`, les records, les favoris, le compagnon vocal et `voice_companions` (les quatre compagnons les plus réguliers, au même format) de l’année demandée. `available_years` liste, par ordre croissant, les années qui ont de l’activité. Une année sans activité renvoie des totaux nuls ; une année mal formée ou antérieure à 2015 renvoie `400`.
+
+Seules les lignes datées comptent. Le cumul de migration `2025-01-01` couvre plusieurs années : il n’est compté dans aucune, donc la somme des années peut être inférieure aux totaux de `/discord/stats/me`. `undated_records` donne le nombre de lignes sans date exploitable, toutes années confondues. Les jours importés le 24 mai 2026 peuvent regrouper plusieurs journées : `active_days` est alors un minimum.
+
+La carte rétrospective utilise ce même calcul (`services::discord_activity::aggregate_year`) :
+
+- `POST /discord/retrospective/me` génère la carte du membre connecté, `404` si rien n’est enregistré pour lui en 2026 (activité, mini-jeux, badges, connexions ou screenshots) ;
+- `GET /discord/retrospective/me` renvoie la dernière carte générée, `204` s’il n’y en a pas ;
+- `POST /discord/retrospective/{id}` fait de même pour un autre membre, réservé aux administrateurs et au service ;
+- `POST /discord/retrospective/{id}/image` renvoie directement le PNG : c’est la route du bot. La carte est générée à la première demande, puis la dernière carte du membre est renvoyée telle quelle, y compris si elle a été générée depuis le site. Pour la refaire, utiliser l’une des deux routes `POST` précédentes.
+
+### Appel depuis un bot Discord
+
+Le bot envoie l’ID Discord du membre et la clé de service (`OAPI_SERVICE_API_KEY`, droits administrateur : à garder dans l’environnement du bot) :
+
+```js
+await interaction.deferReply(); // la première génération dépasse les 3 s laissées par Discord
+const response = await fetch(`${OAPI_URL}/api/discord/retrospective/${interaction.user.id}/image`, {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${process.env.OAPI_SERVICE_API_KEY}` },
+});
+if (response.ok) {
+  const image = Buffer.from(await response.arrayBuffer());
+  await interaction.editReply({ files: [{ attachment: image, name: 'retrospective-2026.png' }] });
+} else {
+  await interaction.editReply(
+    response.status === 404 ? 'Rien d’enregistré en 2026.' : 'Rétrospective indisponible, réessayez plus tard.',
+  );
+}
+```
+
+Le quota de cette route est de 20 requêtes par minute (10 ailleurs). Il compte chaque appel, même quand la carte existe déjà, et vaut pour le bot entier, pas par membre ; au-delà, `429` avec `Retry-After`.
+
 ## Compagnon vocal
 
 `top_voice_companion` expose `{id, username, records_together}` pour la personne avec laquelle le membre est le plus régulièrement en vocal : celle qui apparaît dans `vocal_with` le plus grand nombre de journées distinctes (`date_stats`). Plusieurs lignes d'une même journée comptent pour une seule journée, et les lignes sans date exploitable sont ignorées pour ce classement : `records_together` est donc un nombre de journées. Il fonctionne avec le format existant `{id, username}`, sans demander de durée partagée.
@@ -57,7 +93,7 @@ L'image réutilise ce même compagnon le plus régulier. Les règles d'accès et
 
 ## Bornes des images et du cache
 
-Les téléchargements d'images sont limités à 5 secondes et 4 Mio, sans redirection. Les sources autorisées sont les fichiers de l'origine PocketBase configurée (`/api/files/`), `https://cdn.discordapp.com`, `https://media.discordapp.net` et `https://mc-heads.net`. Les URLs avec identifiants sont rejetées. Le décodage est borné à 4096 pixels par dimension et 32 Mio d'allocation. Une image externe refusée ou invalide est omise de la carte. Les badges hébergés sur une autre origine doivent être déplacés vers PocketBase ou une source autorisée.
+Les téléchargements d'images sont limités à 5 secondes et 4 Mio, sans redirection (15 secondes et 32 Mio pour les screenshots de la rétrospective). Les sources autorisées sont les fichiers de l'origine PocketBase configurée (`/api/files/`), `https://cdn.discordapp.com`, `https://media.discordapp.net` et `https://mc-heads.net`. Les URLs avec identifiants sont rejetées. Le décodage est borné à 4096 pixels par dimension et 32 Mio d'allocation (8192 pixels et 160 Mio pour les screenshots). Une image externe refusée ou invalide est omise de la carte. Les badges hébergés sur une autre origine doivent être déplacés vers PocketBase ou une source autorisée.
 
 Le cache conserve au plus 16 entrées et regroupe les requêtes simultanées d'un même compte. Chaque entrée dispose de son propre verrou ; une récupération lente ne verrouille pas les autres comptes. Une entrée en cours d'utilisation n'est pas évincée. À saturation des 16 entrées actives, les nouvelles demandes échouent sans agrandir le cache.
 

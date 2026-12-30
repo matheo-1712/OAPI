@@ -79,13 +79,14 @@ pub fn prune_root(root: &Path, now: SystemTime, summary: &mut TaskSummary) -> io
     Ok(())
 }
 
-/// Daily task: prunes Discord, Minecraft and trainer cards.
+/// Daily task: prunes Discord, retrospective, Minecraft and trainer cards.
 pub async fn prune_generated_images() -> Result<TaskSummary, String> {
     tokio::task::spawn_blocking(|| {
         let now = SystemTime::now();
         let mut summary = TaskSummary::default();
         for root in [
             paths::DISCORD_SUMMARY_DIR,
+            paths::RETROSPECTIVE_DIR,
             paths::MINECRAFT_SUMMARY_DIR,
             paths::TRAINER_CARD_DIR,
         ] {
@@ -100,7 +101,9 @@ pub async fn prune_generated_images() -> Result<TaskSummary, String> {
 
 /// Removes every generated image of a Discord account (its data is being purged).
 pub async fn remove_discord_images(discord_id: &str) {
-    remove_owner(Path::new(paths::DISCORD_SUMMARY_DIR), discord_id).await;
+    for root in [paths::DISCORD_SUMMARY_DIR, paths::RETROSPECTIVE_DIR] {
+        remove_owner(Path::new(root), discord_id).await;
+    }
 }
 
 async fn remove_owner(root: &Path, owner: &str) {

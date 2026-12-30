@@ -51,7 +51,7 @@ function tools(generateError, accounts, latest = null) {
     const nodes = new Map(), requests=[], sessions=[];
     const element = () => ({ hidden:false,disabled:false,textContent:'',value:'',children:[],events:{},addEventListener(name,fn){this.events[name]=fn;},append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;},setAttribute(){},removeAttribute(){} });
     const get=id=>{ if(!nodes.has(id)) nodes.set(id,element()); return nodes.get(id); };
-    for(const kind of ['discord','minecraft','trainer']) get(kind+'-result').children=['example'];
+    for(const kind of ['discord','retrospective','minecraft','trainer']) get(kind+'-result').children=['example'];
     const context=vm.createContext({ Intl, document:{getElementById:get,createElement:element}, location:{origin:'https://oapi.example'}, showSession:value=>sessions.push(value),
         OAPI:{ route:async name=>'/'+name, imageURL:value=>'https://oapi.example'+value,
             request:async (path,method)=>{ requests.push({path,method}); if(path==='/my_accounts'&&accounts) return accounts; if(method!=='POST') return latest; if(generateError) throw generateError; return {url:'/generated_images/a.png',generated_at:'2026-12-30T10:00:00Z'}; } }
@@ -66,6 +66,16 @@ test('the connected user card is generated and replaces the example', async () =
     assert.equal(member.requests.at(-1).path,'/create_my_discord_summary');
     assert.equal(member.get('discord-result').children[0].alt,'Carte de profil Discord');
     assert.equal(member.get('discord-generate').disabled,false);
+});
+test('the retrospective has its own card and explains a year without activity', async () => {
+    const member=tools();
+    await member.get('retrospective-generate').events.click();
+    assert.equal(member.requests.at(-1).path,'/create_my_retrospective');
+    assert.equal(member.get('retrospective-result').children[0].alt,'Rétrospective Discord 2026');
+    assert.deepEqual(member.get('discord-result').children,['example']);
+    const without=tools(Object.assign(new Error('HTTP 404'),{status:404}));
+    await without.get('retrospective-generate').events.click();
+    assert.match(without.get('retrospective-status').textContent,/Rien d’enregistré pour vous en 2026/);
 });
 test('expired sessions bring the visitor page back', async () => {
     const member=tools(Object.assign(new Error('Session expirée'),{status:401}));

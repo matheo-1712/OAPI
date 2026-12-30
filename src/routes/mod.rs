@@ -36,6 +36,10 @@ pub fn static_routes() -> Router {
             "/examples/trainer.png",
             ServeFile::new("public/examples/trainer.png"),
         )
+        .route_service(
+            "/examples/retrospective.png",
+            ServeFile::new("public/examples/retrospective.png"),
+        )
         .route_service("/api-client.js", ServeFile::new("public/api-client.js"))
         .route_service("/explorer.js", ServeFile::new("public/explorer.js"))
         .route_service("/tools.js", ServeFile::new("public/tools.js"))
@@ -154,6 +158,23 @@ pub fn api_routes() -> Router {
         .route(
             "/discord/stats/me",
             get(crate::handlers::discord_activity::personal),
+        )
+        .route(
+            "/discord/stats/me/:year",
+            get(crate::handlers::discord_activity::personal_year),
+        )
+        .route(
+            "/discord/retrospective/me",
+            get(discord_handler::my_latest_retrospective)
+                .post(discord_handler::create_my_retrospective),
+        )
+        .route(
+            "/discord/retrospective/:id",
+            post(discord_handler::create_retrospective_by_id),
+        )
+        .route(
+            "/discord/retrospective/:id/image",
+            post(discord_handler::create_retrospective_image),
         )
         .route(
             &routes.discord_summary,
@@ -301,6 +322,8 @@ mod tests {
         let routes = &config::Config::global().server.routes;
         for uri in [
             "/minecraft/accounts/me".to_string(),
+            "/discord/stats/me/2026".to_string(),
+            "/discord/retrospective/me".to_string(),
             routes.discord_summary.replace(":id", "me"),
         ] {
             let response = api_routes()
@@ -339,6 +362,7 @@ mod tests {
             "/examples/discord.png",
             "/examples/minecraft.png",
             "/examples/trainer.png",
+            "/examples/retrospective.png",
         ] {
             let response = static_routes()
                 .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())

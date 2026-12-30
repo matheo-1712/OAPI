@@ -37,6 +37,7 @@ use utoipa_swagger_ui::SwaggerUi;
         handlers::investor_handler::get_stats,
         handlers::image_handler::get_image,
         handlers::discord_activity::personal,
+        handlers::discord_activity::personal_year,
         handlers::discord_activity::global,
         handlers::friends_handler::list,
         handlers::friends_handler::request,
@@ -50,6 +51,10 @@ use utoipa_swagger_ui::SwaggerUi;
         handlers::discord_handler::create_discord_summary_by_id,
         handlers::discord_handler::create_my_discord_summary,
         handlers::discord_handler::my_latest_discord_summary,
+        handlers::discord_handler::create_my_retrospective,
+        handlers::discord_handler::my_latest_retrospective,
+        handlers::discord_handler::create_retrospective_by_id,
+        handlers::discord_handler::create_retrospective_image,
         handlers::minecraft_handler::create_minecraft_summary_by_id,
         handlers::minecraft_handler::create_trainer_card,
         handlers::minecraft_handler::trainer_card_options,
@@ -63,6 +68,8 @@ use utoipa_swagger_ui::SwaggerUi;
         models::discord_activity::GlobalDiscordActivity,
         models::discord_activity::PlayerActivity,
         models::discord_activity::ActivityDay,
+        models::discord_activity::ActivityMonth,
+        models::discord_activity::YearActivity,
         models::discord_activity::ChannelTotal,
         models::discord_activity::VoiceCompanion,
         models::discord_friends::FriendshipStatus,
@@ -335,6 +342,11 @@ mod openapi_tests {
             ("/admin/users", "get"),
             ("/investor/stats", "get"),
             ("/discord/stats/me", "get"),
+            ("/discord/stats/me/{year}", "get"),
+            ("/discord/retrospective/me", "get"),
+            ("/discord/retrospective/me", "post"),
+            ("/discord/retrospective/{id}", "post"),
+            ("/discord/retrospective/{id}/image", "post"),
             ("/minecraft/accounts/me", "get"),
             ("/minecraft/trainer-card/{uuid}", "post"),
             ("/minecraft/trainer-card/{uuid}", "get"),
@@ -374,7 +386,7 @@ mod openapi_tests {
             json["paths"][&personal_image_path]["get"]["operationId"],
             "my_latest_discord_summary"
         );
-        assert_eq!(json["paths"].as_object().unwrap().len(), 34);
+        assert_eq!(json["paths"].as_object().unwrap().len(), 38);
         for item in json["paths"].as_object().unwrap().values() {
             for operation in item.as_object().unwrap().values() {
                 assert!(operation["responses"]["429"].is_object());

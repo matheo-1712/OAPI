@@ -37,6 +37,9 @@ const RECORDS_SINCE: &str = "2026-05-24";
 /// more on a single date: those hours stay in the totals but cannot be a day record.
 const MAX_MEMBER_DAY_HOURS: f64 = 24.0;
 
+/// Companions listed for a year.
+const GANG_SIZE: usize = 4;
+
 /// Statistics of several members together: a day may exceed 24 hours.
 pub fn aggregate(stats: &[DiscordStats]) -> Result<DiscordActivity, String> {
     aggregate_rows(stats, &[], f64::INFINITY)
@@ -52,6 +55,116 @@ pub fn aggregate_member(
     aggregate_rows(stats, mentions, MAX_MEMBER_DAY_HOURS)
 }
 
+/// Year of a business date. The migration snapshot covers several years and belongs to none.
+fn activity_year(stat: &DiscordStats) -> Option<i32> {
+    business_date(&stat.date_stats)
+        .filter(|date| *date != MIGRATION_DATE)
+        .and_then(|date| date.get(..4)?.parse().ok())
+}
+
+/// Statistics of one member for one calendar year; a year without activity has zero totals.
+pub fn aggregate_year(stats: &[DiscordStats], year: i32) -> Result<YearActivity, String> {
+    let rows: Vec<_> = stats
+        .iter()
+        .filter(|stat| activity_year(stat) == Some(year))
+        .cloned()
+        .collect();
+    let activity = aggregate_member(&rows, &[])?;
+    let mut voice_companions = ranked(companions(&rows));
+    voice_companions.truncate(GANG_SIZE);
+    let mut months: Vec<_> = (1..=12)
+        .map(|month| ActivityMonth {
+            month,
+            ..Default::default()
+        })
+        .collect();
+    let mut active_days = 0;
+    for day in &activity.daily {
+        if day.message_count > 0 || day.vocal_hours > 0.0 {
+            active_days += 1;
+        }
+        let number: Option<u32> = day.date.get(5..7).and_then(|month| month.parse().ok());
+        if let Some(month) = months.iter_mut().find(|month| Some(month.month) == number) {
+            month.message_count += day.message_count;
+            month.vocal_hours += day.vocal_hours;
+        }
+    }
+    let active = |stat: &&DiscordStats| {
+        stat.message_count > 0 || stat.vocal_time.parse().is_ok_and(|hours: f64| hours > 0.0)
+    };
+    let years: BTreeSet<_> = stats
+        .iter()
+        .filter(active)
+        .filter_map(activity_year)
+        .collect();
+    let undated =
+        |stat: &&DiscordStats| stat.id != "dummy" && business_date(&stat.date_stats).is_none();
+    Ok(YearActivity {
+        year,
+        available_years: years.into_iter().collect(),
+        total_messages: activity.total_messages,
+        total_vocal_hours: activity.total_vocal_hours,
+        active_days,
+        record_messages_day: activity.record_messages_day,
+        record_vocal_day: activity.record_vocal_day,
+        records_since: activity.records_since,
+        favorite_text_channel: activity.favorite_text_channel,
+        favorite_voice_channel: activity.favorite_voice_channel,
+        top_voice_companion: activity.top_voice_companion,
+        voice_companions,
+        channel_counters_complete: activity.channel_counters_complete,
+        undated_records: stats.iter().filter(undated).count() as u64,
+        months,
+        daily: activity.daily,
+        fetched_at: activity.fetched_at,
+    })
+}
+
+type Companions<'a> = BTreeMap<String, (VoiceCompanion, BTreeSet<&'a str>)>;
+
+fn new_companion<'a>(companion: &DiscordVoiceConnection) -> (VoiceCompanion, BTreeSet<&'a str>) {
+    let companion = VoiceCompanion {
+        id: companion.id.clone(),
+        username: companion.username.clone(),
+        records_together: 0,
+    };
+    (companion, BTreeSet::new())
+}
+
+/// Members met in voice, with the days together. A companion counts once per business day,
+/// however many rows that day holds. Undated rows cannot be attributed to a day and are
+/// ignored, like the migration snapshot.
+fn companions(stats: &[DiscordStats]) -> Companions<'_> {
+    let mut companions = Companions::new();
+    for stat in stats.iter().filter(|stat| stat.id != "dummy") {
+        let Some(date) = business_date(&stat.date_stats).filter(|date| *date != MIGRATION_DATE)
+        else {
+            continue;
+        };
+        for companion in stat.vocal_with.iter().flatten() {
+            let (entry, dates) = companions
+                .entry(companion.id.clone())
+                .or_insert_with(|| new_companion(companion));
+            entry.username.clone_from(&companion.username);
+            dates.insert(date);
+        }
+    }
+    companions
+}
+
+/// The most regular companion first; the lowest ID wins a tie.
+fn ranked(companions: Companions<'_>) -> Vec<VoiceCompanion> {
+    let mut ranked: Vec<_> = companions
+        .into_values()
+        .map(|(mut companion, dates)| {
+            companion.records_together = dates.len() as u64;
+            companion
+        })
+        .collect();
+    ranked.sort_by_key(|companion| std::cmp::Reverse(companion.records_together));
+    ranked
+}
+
 fn aggregate_rows(
     stats: &[DiscordStats],
     mentions: &[(String, DiscordVoiceConnection)],
@@ -61,7 +174,7 @@ fn aggregate_rows(
     let mut text: BTreeMap<String, ChannelTotal> = BTreeMap::new();
     let mut voice: BTreeMap<String, ChannelTotal> = BTreeMap::new();
     let mut complete = true;
-    let mut companions: BTreeMap<String, (VoiceCompanion, BTreeSet<&str>)> = BTreeMap::new();
+    let mut companions = companions(stats);
     let mut total_messages = 0i64;
     let mut total_vocal_hours = 0.0;
     let mut undated_records = 0u64;
@@ -84,24 +197,6 @@ fn aggregate_rows(
         // Keep the migration snapshot counters in lifetime totals only.
         if date == Some(MIGRATION_DATE) {
             continue;
-        }
-        // A companion counts once per business day, however many rows that day holds.
-        // Undated rows cannot be attributed to a day and are ignored here.
-        if let Some(date) = date {
-            for companion in stat.vocal_with.iter().flatten() {
-                let (entry, dates) = companions.entry(companion.id.clone()).or_insert_with(|| {
-                    (
-                        VoiceCompanion {
-                            id: companion.id.clone(),
-                            username: companion.username.clone(),
-                            records_together: 0,
-                        },
-                        BTreeSet::new(),
-                    )
-                });
-                entry.username.clone_from(&companion.username);
-                dates.insert(date);
-            }
         }
         if let Some(date) = date {
             let day = days.entry(date.into()).or_insert_with(|| ActivityDay {
@@ -218,34 +313,12 @@ fn aggregate_rows(
             continue;
         };
         // The member's own records name their companions best: never rename from a mention.
-        let (_, dates) = companions.entry(companion.id.clone()).or_insert_with(|| {
-            (
-                VoiceCompanion {
-                    id: companion.id.clone(),
-                    username: companion.username.clone(),
-                    records_together: 0,
-                },
-                BTreeSet::new(),
-            )
-        });
+        let (_, dates) = companions
+            .entry(companion.id.clone())
+            .or_insert_with(|| new_companion(companion));
         dates.insert(date);
     }
-    let top_voice_companion = companions
-        .into_values()
-        .map(|(mut companion, dates)| {
-            companion.records_together = dates.len() as u64;
-            companion
-        })
-        .fold(None::<VoiceCompanion>, |best, c| {
-            if best
-                .as_ref()
-                .is_none_or(|b| c.records_together > b.records_together)
-            {
-                Some(c)
-            } else {
-                best
-            }
-        });
+    let top_voice_companion = ranked(companions).into_iter().next();
     Ok(DiscordActivity {
         total_messages,
         total_vocal_hours,
@@ -268,6 +341,54 @@ fn aggregate_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_year_only_counts_its_own_dated_activity() {
+        let empty = || serde_json::json!([]);
+        let general =
+            |messages: i64| serde_json::json!([{"id":"a","name":"général","nb_message":messages}]);
+        let rows = [
+            row("2025-01-01", 9000, 900.0, empty(), empty()),
+            row("2025-12-31", 70, 7.0, empty(), empty()),
+            row("2026-01-01 00:00:00.000Z", 10, 1.0, general(10), empty()),
+            row("2026-06-14", 30, 0.0, general(30), empty()),
+            row("2026-06-14", 5, 2.5, general(5), empty()),
+            // Recorded without any activity: not an active day.
+            row("2026-07-01", 0, 0.0, empty(), empty()),
+            row("2026-12-31", 0, 3.0, empty(), empty()),
+            row("2027-01-01", 80, 8.0, empty(), empty()),
+            row("", 60, 6.0, empty(), empty()),
+        ];
+        let result = aggregate_year(&rows, 2026).unwrap();
+        assert_eq!(result.total_messages, 45);
+        assert_eq!(result.total_vocal_hours, 6.5);
+        assert_eq!(result.active_days, 3);
+        assert_eq!(result.available_years, [2025, 2026, 2027]);
+        assert_eq!(result.undated_records, 1);
+        let month = |number: usize| {
+            let month = &result.months[number - 1];
+            assert_eq!(month.month as usize, number);
+            (month.message_count, month.vocal_hours)
+        };
+        assert_eq!(result.months.len(), 12);
+        assert_eq!(month(1), (10, 1.0));
+        assert_eq!(month(6), (35, 2.5));
+        assert_eq!(month(12), (0, 3.0));
+        let record = result.record_messages_day.as_ref().unwrap();
+        assert_eq!(
+            (record.date.as_str(), record.message_count),
+            ("2026-06-14", 35)
+        );
+        assert_eq!(
+            result.favorite_text_channel.as_ref().unwrap().name,
+            "général"
+        );
+        // The migration snapshot is not activity of 2025.
+        assert_eq!(aggregate_year(&rows, 2025).unwrap().total_messages, 70);
+        let empty = aggregate_year(&rows, 2024).unwrap();
+        assert_eq!((empty.total_messages, empty.active_days), (0, 0));
+        assert!(empty.daily.is_empty() && empty.record_messages_day.is_none());
+    }
+
     #[test]
     fn unreliable_days_stay_in_totals_but_are_never_records() {
         let empty = || serde_json::json!([]);
@@ -297,6 +418,37 @@ mod tests {
         // Only unreliable days: no record rather than a wrong one.
         let imported = aggregate_member(&rows[..2], &[]).unwrap();
         assert!(imported.record_vocal_day.is_none() && imported.record_messages_day.is_none());
+    }
+
+    #[test]
+    fn a_year_lists_its_four_most_regular_companions() {
+        let make = |date: &str, ids: &[&str]| {
+            let empty = || serde_json::json!([]);
+            let mut stat = row(date, 0, 1.0, empty(), empty());
+            let companions = ids
+                .iter()
+                .map(|id| serde_json::json!({"id": id, "username": id}));
+            let companions = serde_json::Value::Array(companions.collect());
+            stat.vocal_with = Some(serde_json::from_value(companions).unwrap());
+            stat
+        };
+        let rows = [
+            make("2026-03-01", &["e", "d", "c", "b", "a"]),
+            make("2026-03-02", &["e", "b"]),
+            // The same day only counts once.
+            make("2026-03-02", &["b"]),
+            make("2026-03-03", &["e"]),
+            make("2025-03-03", &["a"]),
+            make("2025-01-01", &["a"]),
+        ];
+        let year = aggregate_year(&rows, 2026).unwrap();
+        let gang: Vec<_> = year
+            .voice_companions
+            .iter()
+            .map(|companion| (companion.id.as_str(), companion.records_together))
+            .collect();
+        assert_eq!(gang, [("e", 3), ("b", 2), ("a", 1), ("c", 1)]);
+        assert_eq!(year.top_voice_companion.unwrap().id, "e");
     }
 
     #[test]

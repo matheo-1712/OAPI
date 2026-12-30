@@ -107,7 +107,7 @@ fn describe(pokemon: &StoredPokemon) -> TrainerPokemon {
     }
 }
 
-fn in_party(pokemon: &StoredPokemon) -> bool {
+pub(super) fn in_party(pokemon: &StoredPokemon) -> bool {
     pokemon.location == "party" && (1..=PARTY_SIZE as i64).contains(&pokemon.slot)
 }
 
@@ -188,7 +188,7 @@ fn compose(profile: &Profile, choice: &TrainerCardChoice) -> Trainer {
 }
 
 /// French name of a type identifier.
-fn type_name(id: &str) -> &str {
+pub(super) fn type_name(id: &str) -> &str {
     match id {
         "normal" => "Normal",
         "fire" => "Feu",

@@ -128,6 +128,15 @@
                             <a id="trainer-compose" class="button secondary" href="#dresseur">Choisir les Pokémon et les stats</a>
                         </form>
                     </section>
+                    <section class="card" aria-labelledby="retrospective-title">
+                        <h2 id="retrospective-title">Rétrospective Discord 2026</h2>
+                        <div id="retrospective-result" class="tool-output">
+                            <img src="/examples/retrospective.png" width="1100" height="2304" alt="Exemple de rétrospective 2026, avec des données fictives">
+                            <p>Exemple avec des données fictives.</p>
+                        </div>
+                        <p id="retrospective-status" role="status" aria-live="polite"></p>
+                        <button id="retrospective-generate" type="button">Générer ma carte</button>
+                    </section>
                 </div>
             </div>
             <div class="member tab-panel" data-tab="dresseur" hidden>
@@ -206,6 +215,13 @@
                             <figcaption>Exemple. Pokédex, captures, combats, skin en 3D et équipe Cobblemon.</figcaption>
                         </figure>
                         <a class="button" href="/api/auth/login?return_to=/%23dresseur">Créer ma carte de dresseur</a>
+                    </div>
+                    <div>
+                        <figure>
+                            <img src="/examples/retrospective.png" width="1100" height="2304" alt="Exemple de rétrospective Discord 2026, avec des données fictives">
+                            <figcaption>Exemple. L’année 2026 sur Discord : totaux, jours actifs, record, PokéDeviner, PokéSilhouette, badges, connexions aux serveurs et un de vos screenshots au hasard.</figcaption>
+                        </figure>
+                        <a class="button" href="/api/auth/login?return_to=/%23cartes">Créer ma rétrospective 2026</a>
                     </div>
                 </div>
             </section>

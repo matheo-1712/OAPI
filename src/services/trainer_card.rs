@@ -93,7 +93,7 @@ pub fn default_color() -> String {
 }
 
 /// Fills the pixels for which `inside` holds, with smooth edges.
-fn fill_shape(
+pub(super) fn fill_shape(
     img: &mut RgbaImage,
     (x, y, w, h): (u32, u32, u32, u32),
     color: Rgba<u8>,
@@ -123,7 +123,12 @@ fn fill_shape(
     }
 }
 
-fn fill_rounded(img: &mut RgbaImage, area: (u32, u32, u32, u32), radius: f32, color: Rgba<u8>) {
+pub(super) fn fill_rounded(
+    img: &mut RgbaImage,
+    area: (u32, u32, u32, u32),
+    radius: f32,
+    color: Rgba<u8>,
+) {
     let (w, h) = (area.2 as f32, area.3 as f32);
     fill_shape(img, area, color, |x, y| {
         let dx = (radius - x).max(x - (w - radius)).max(0.0);
@@ -197,7 +202,7 @@ pub fn sprite_urls(pokemon: &StoredPokemon) -> Vec<String> {
     urls
 }
 
-async fn sprite(pokemon: StoredPokemon) -> Option<RgbaImage> {
+pub(super) async fn sprite(pokemon: StoredPokemon) -> Option<RgbaImage> {
     for url in sprite_urls(&pokemon) {
         if let Some(sprite) = download(&url).await {
             return Some(sprite.to_rgba8());
@@ -241,7 +246,7 @@ pub fn species_name(pokemon: &StoredPokemon) -> String {
 }
 
 /// Shortens `text` until it fits in `width` pixels.
-fn fit(text: &str, scale: Scale, width: i32) -> String {
+pub(super) fn fit(text: &str, scale: Scale, width: i32) -> String {
     let mut length = text.chars().count();
     let mut fitted = text.to_owned();
     while text_width(&FONT, &fitted, scale) > width && length > 1 {
@@ -368,6 +373,58 @@ pub async fn generate_trainer_card(trainer: Trainer) -> Result<ImageResponse, St
     Ok(publish(&name))
 }
 
+/// Height of the places of a party.
+pub(super) const PARTY_HEIGHT: u32 = 154;
+
+/// Six places side by side over `width`: sprite, name and level of each Pokémon.
+pub(super) fn draw_party(
+    img: &mut RgbaImage,
+    (left, y, width): (u32, u32, u32),
+    party: &[Option<StoredPokemon>],
+    sprites: &[Option<RgbaImage>],
+    [slot_color, empty]: [Rgba<u8>; 2],
+) {
+    let font = &*FONT;
+    let size = Scale::uniform;
+    let step = (width + 10) / PARTY_SIZE as u32;
+    let w = step - 10;
+    let text_y = y as i32;
+    for slot in 0..PARTY_SIZE {
+        let x = left + slot as u32 * step;
+        let center = (x + w / 2) as i32;
+        fill_rounded(img, (x, y, w, PARTY_HEIGHT), 10.0, slot_color);
+        let Some(pokemon) = party.get(slot).and_then(Option::as_ref) else {
+            fill_ball(img, x + (w - 50).div_ceil(2), y + 52, 50, empty);
+            continue;
+        };
+        if let Some(sprite) = sprites.get(slot).and_then(Option::as_ref) {
+            let sprite = if sprite.dimensions() == (SPRITE_SIZE, SPRITE_SIZE) {
+                sprite.clone()
+            } else {
+                imageops::thumbnail(sprite, SPRITE_SIZE, SPRITE_SIZE)
+            };
+            let sprite_x = i64::from(x) + (i64::from(w) - i64::from(SPRITE_SIZE)) / 2;
+            imageops::overlay(img, &sprite, sprite_x, i64::from(y) + 4);
+        } else {
+            // Species added by the server have no public sprite.
+            fill_ball(img, x + (w - 60) / 2, y + 24, 60, LIGHT_MUTED);
+        }
+        if pokemon.is_shiny {
+            fill_star(img, x + 12, y + 10, 20, SHELL);
+        }
+        let name = fit(&display_name(pokemon), size(20.0), w as i32 - 16);
+        draw_text_centered_rgba(img, font, &name, center, text_y + 103, size(20.0), LIGHT);
+        let gender = match pokemon.gender.as_str() {
+            "MALE" => " ♂",
+            "FEMALE" => " ♀",
+            _ => "",
+        };
+        let level = format!("Niv. {}{gender}", pokemon.level);
+        let level_y = text_y + 127;
+        draw_text_centered_rgba(img, font, &level, center, level_y, size(17.0), LIGHT_MUTED);
+    }
+}
+
 fn draw(trainer: &Trainer, skin: Option<&RgbaImage>, sprites: &[Option<RgbaImage>]) -> RgbaImage {
     let font = &*FONT;
     let size = Scale::uniform;
@@ -421,39 +478,8 @@ fn draw(trainer: &Trainer, skin: Option<&RgbaImage>, sprites: &[Option<RgbaImage
     }
 
     // --- PARTY ---
-    for slot in 0..PARTY_SIZE {
-        let x = 30 + slot as u32 * 175;
-        let center = x as i32 + 82;
-        fill_rounded(&mut img, (x, 470, 165, 154), 10.0, slot_color);
-        let Some(pokemon) = trainer.party.get(slot).and_then(Option::as_ref) else {
-            fill_ball(&mut img, x + 58, 522, 50, background);
-            continue;
-        };
-        if let Some(sprite) = sprites.get(slot).and_then(Option::as_ref) {
-            let sprite = if sprite.dimensions() == (SPRITE_SIZE, SPRITE_SIZE) {
-                sprite.clone()
-            } else {
-                imageops::thumbnail(sprite, SPRITE_SIZE, SPRITE_SIZE)
-            };
-            let sprite_x = i64::from(x) + (165 - i64::from(SPRITE_SIZE)) / 2;
-            imageops::overlay(&mut img, &sprite, sprite_x, 474);
-        } else {
-            // Species added by the server have no public sprite.
-            fill_ball(&mut img, x + 52, 494, 60, LIGHT_MUTED);
-        }
-        if pokemon.is_shiny {
-            fill_star(&mut img, x + 12, 480, 20, SHELL);
-        }
-        let name = fit(&display_name(pokemon), size(20.0), 149);
-        draw_text_centered_rgba(&mut img, font, &name, center, 573, size(20.0), LIGHT);
-        let gender = match pokemon.gender.as_str() {
-            "MALE" => " ♂",
-            "FEMALE" => " ♀",
-            _ => "",
-        };
-        let level = format!("Niv. {}{gender}", pokemon.level);
-        draw_text_centered_rgba(&mut img, font, &level, center, 597, size(17.0), LIGHT_MUTED);
-    }
+    let colors = [slot_color, background];
+    draw_party(&mut img, (30, 470, 1040), &trainer.party, sprites, colors);
     img
 }
 
