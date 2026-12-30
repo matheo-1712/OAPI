@@ -9,7 +9,7 @@ use crate::models::cobblemon::{StoredPokemon, Trainer, TrainerCardChoice, Traine
 use crate::services::skin_render::{encode_png, render_body};
 use crate::utils::{image_assets::download, paths};
 use image::{Rgba, RgbaImage, imageops};
-use rusttype::Scale;
+use rusttype::{Font, Scale};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::time::SystemTime;
@@ -247,9 +247,13 @@ pub fn species_name(pokemon: &StoredPokemon) -> String {
 
 /// Shortens `text` until it fits in `width` pixels.
 pub(super) fn fit(text: &str, scale: Scale, width: i32) -> String {
+    fit_font(&FONT, text, scale, width)
+}
+
+pub(super) fn fit_font(font: &Font, text: &str, scale: Scale, width: i32) -> String {
     let mut length = text.chars().count();
     let mut fitted = text.to_owned();
-    while text_width(&FONT, &fitted, scale) > width && length > 1 {
+    while text_width(font, &fitted, scale) > width && length > 1 {
         length -= 1;
         let start: String = text.chars().take(length).collect();
         fitted = format!("{}…", start.trim_end());

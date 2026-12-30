@@ -52,10 +52,15 @@ pub struct StoredScore {
     pub elapsed_ms: Option<f64>,
 }
 
-/// Screenshots a member posted during the year, and the one picked for their card.
+/// Screenshots a member posted during the year, and the ones picked for their card.
+#[derive(Clone, Serialize)]
+pub struct ScreenshotYear {
+    pub count: usize,
+    pub picks: Vec<ScreenshotPick>,
+}
+
 #[derive(Clone, Serialize)]
 pub struct ScreenshotPick {
-    pub count: usize,
     pub url: String,
     pub name: String,
     pub server: String,
@@ -93,15 +98,6 @@ pub struct GangMember {
     pub days: u64,
 }
 
-/// Record of `badges_earned`.
-#[derive(Clone, Deserialize)]
-pub struct StoredBadge {
-    #[serde(default)]
-    pub badge: String,
-    #[serde(default)]
-    pub date_received: String,
-}
-
 /// Record of `player_connections_logs`.
 #[derive(Clone, Deserialize)]
 pub struct StoredConnection {
@@ -109,14 +105,6 @@ pub struct StoredConnection {
     pub server: String,
     #[serde(default)]
     pub logged_at: String,
-}
-
-/// Badge received during the year.
-#[derive(Clone, Serialize)]
-pub struct BadgePick {
-    pub id: String,
-    /// Empty when the badge has no image.
-    pub url: String,
 }
 
 /// Connections of the linked Minecraft accounts to the servers.
@@ -173,13 +161,11 @@ pub struct RetrospectiveExtras {
     pub gang: Vec<GangMember>,
     pub guess: GuessYear,
     pub silhouette: SilhouetteYear,
-    /// Latest badge first.
-    pub badges: Vec<BadgePick>,
     /// `None` without a linked Minecraft account.
     pub connections: Option<Connections>,
     pub minecraft: Option<MinecraftTotals>,
     pub cobblemon: Option<CobblemonYear>,
-    pub screenshot: Option<ScreenshotPick>,
+    pub screenshots: Option<ScreenshotYear>,
 }
 
 impl RetrospectiveExtras {
@@ -189,10 +175,9 @@ impl RetrospectiveExtras {
 
     pub fn is_empty(&self) -> bool {
         !self.has_games()
-            && self.badges.is_empty()
             && self.connections.as_ref().is_none_or(|log| log.count == 0)
             // The Minecraft totals prove nothing about the year.
             && self.cobblemon.is_none()
-            && self.screenshot.is_none()
+            && self.screenshots.is_none()
     }
 }

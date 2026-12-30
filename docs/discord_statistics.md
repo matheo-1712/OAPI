@@ -49,7 +49,7 @@ Seules les lignes datées comptent. Le cumul de migration `2025-01-01` couvre pl
 
 La carte rétrospective utilise ce même calcul (`services::discord_activity::aggregate_year`) :
 
-- `POST /discord/retrospective/me` génère la carte du membre connecté, `404` si rien n’est enregistré pour lui en 2026 (activité, mini-jeux, badges, connexions ou screenshots) ;
+- `POST /discord/retrospective/me` génère la carte du membre connecté, `404` si rien n’est enregistré pour lui en 2026 (activité, mini-jeux, connexions ou screenshots) ;
 - `GET /discord/retrospective/me` renvoie la dernière carte générée, `204` s’il n’y en a pas ;
 - `POST /discord/retrospective/{id}` fait de même pour un autre membre, réservé aux administrateurs et au service ;
 - `POST /discord/retrospective/{id}/image` renvoie directement le PNG : c’est la route du bot. La carte est générée à la première demande, puis la dernière carte du membre est renvoyée telle quelle, y compris si elle a été générée depuis le site. Pour la refaire, utiliser l’une des deux routes `POST` précédentes.

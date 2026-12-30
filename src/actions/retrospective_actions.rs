@@ -4,9 +4,9 @@ use super::cobblemon_actions::{in_party, type_name};
 use crate::models::cobblemon::{CobblemonStats, StoredPokemon};
 use crate::models::discord_activity::VoiceCompanion;
 use crate::models::retrospective::{
-    BadgePick, CobblemonYear, Connections, GangMember, GuessYear, MinecraftTotals,
-    RetrospectiveExtras, ScreenshotPick, SilhouetteYear, StoredBadge, StoredConnection,
-    StoredGuess, StoredScore, StoredScreenshot, StoredSilhouette,
+    CobblemonYear, Connections, GangMember, GuessYear, MinecraftTotals, RetrospectiveExtras,
+    ScreenshotPick, ScreenshotYear, SilhouetteYear, StoredConnection, StoredGuess, StoredScore,
+    StoredScreenshot, StoredSilhouette,
 };
 use crate::models::{ImageResponse, MinecraftStats};
 use crate::services::discord_activity::aggregate_year;
@@ -15,11 +15,10 @@ use crate::services::mini_games::{guess_year, silhouette_year};
 use crate::services::retrospective_card::{YEAR, generate_retrospective_card};
 use crate::services::trainer_card::PARTY_SIZE;
 use crate::utils::constants::{
-    BADGES_COLLECTION, COBBLEMON_POKEMON_COLLECTION, COBBLEMON_STATS_COLLECTION,
-    DISCORD_USER_BADGES_COLLECTION, DISCORD_USERS_COLLECTION, MINECRAFT_PLAYERS_COLLECTION,
-    MINECRAFT_SERVERS_COLLECTION, MINECRAFT_STATS_COLLECTION, PLAYER_CONNECTIONS_COLLECTION,
-    PLAYER_SCREENSHOTS_COLLECTION, POKEDEVINER_STATS_COLLECTION, POKESILHOUETTE_GAMES_COLLECTION,
-    POKESILHOUETTE_SCORES_COLLECTION,
+    COBBLEMON_POKEMON_COLLECTION, COBBLEMON_STATS_COLLECTION, DISCORD_USERS_COLLECTION,
+    MINECRAFT_PLAYERS_COLLECTION, MINECRAFT_SERVERS_COLLECTION, MINECRAFT_STATS_COLLECTION,
+    PLAYER_CONNECTIONS_COLLECTION, PLAYER_SCREENSHOTS_COLLECTION, POKEDEVINER_STATS_COLLECTION,
+    POKESILHOUETTE_GAMES_COLLECTION, POKESILHOUETTE_SCORES_COLLECTION,
 };
 use crate::utils::pocketbase::{PocketbaseClient, quote};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -34,25 +33,23 @@ pub async fn get_retrospective_action(id: &str) -> Result<Option<ImageResponse>,
             let mut pb = PocketbaseClient::new();
             pb.login().await?;
             let players = linked_players(&pb, &user.id, &user.discord_id).await?;
-            let (gang, (guess, silhouette), badges, connections, minecraft, cobblemon, screenshot) =
+            let (gang, (guess, silhouette), connections, minecraft, cobblemon, screenshots) =
                 tokio::try_join!(
                     gang(&pb, &activity.voice_companions),
                     games(&pb, &user.id, YEAR),
-                    badges(&pb, &user.id, &players, YEAR),
                     connections(&pb, &players, YEAR),
                     minecraft(&pb, &players),
                     cobblemon(&pb, &players, YEAR),
-                    pick_screenshot(&pb, &user.id, YEAR)
+                    pick_screenshots(&pb, &user.id, YEAR)
                 )?;
             Ok::<_, String>(RetrospectiveExtras {
                 gang,
                 guess,
                 silhouette,
-                badges,
                 connections,
                 minecraft,
                 cobblemon,
-                screenshot,
+                screenshots,
             })
         })
         .await
@@ -170,50 +167,6 @@ async fn linked_players(
                     .as_str()
                     .filter(|id| valid_uuid(id))
                     .map(str::to_owned),
-            })
-        })
-        .collect())
-}
-
-/// Badges received by the member or their players, latest first, each of them once.
-async fn badges(
-    pb: &PocketbaseClient,
-    user: &str,
-    players: &[LinkedPlayer],
-    year: i32,
-) -> Result<Vec<BadgePick>, String> {
-    let mut owners = format!("discord_user = {}", quote(user));
-    for player in players {
-        owners.push_str(&format!(" || player = {}", quote(&player.id)));
-    }
-    let filter = format!("({owners}) && {}", during("date_received", year));
-    let mut earned: Vec<StoredBadge> = pb
-        .list_bounded_records(DISCORD_USER_BADGES_COLLECTION, &filter)
-        .await?;
-    if earned.is_empty() {
-        return Ok(Vec::new());
-    }
-    earned.sort_by(|a, b| b.date_received.cmp(&a.date_received));
-    let known: Vec<serde_json::Value> = pb.list_bounded_records(BADGES_COLLECTION, "").await?;
-    let images: HashMap<_, _> = known
-        .iter()
-        .filter_map(|badge| Some((badge["id"].as_str()?, badge["image"].as_str().unwrap_or(""))))
-        .collect();
-    let mut seen = HashSet::new();
-    Ok(earned
-        .into_iter()
-        .filter(|earned| seen.insert(earned.badge.clone()))
-        .filter_map(|earned| {
-            // A deleted badge is not shown anymore.
-            let image = *images.get(earned.badge.as_str())?;
-            let url = if image.is_empty() || image.starts_with("http") {
-                image.to_owned()
-            } else {
-                file_url(BADGES_COLLECTION, &earned.badge, image)
-            };
-            Some(BadgePick {
-                id: earned.badge,
-                url,
             })
         })
         .collect())
@@ -415,12 +368,15 @@ fn file_url(collection: &str, record: &str, file: &str) -> String {
     )
 }
 
-/// Counts the screenshots a member posted during `year` and draws one of them at random.
-async fn pick_screenshot(
+/// Screenshots shown on a card.
+const SCREENSHOTS_SHOWN: usize = 3;
+
+/// Counts the screenshots a member posted during `year` and draws a few of them at random.
+async fn pick_screenshots(
     pb: &PocketbaseClient,
     user: &str,
     year: i32,
-) -> Result<Option<ScreenshotPick>, String> {
+) -> Result<Option<ScreenshotYear>, String> {
     use rand::seq::SliceRandom;
     let filter = format!(
         "discord_users = {} && {}",
@@ -432,25 +388,34 @@ async fn pick_screenshot(
         .await?;
     // A record without its file is not a posted screenshot.
     screenshots.retain(|stored| !stored.screenshot.is_empty());
-    let Some(picked) = screenshots.choose(&mut rand::thread_rng()).cloned() else {
+    if screenshots.is_empty() {
         return Ok(None);
-    };
-    let server = if picked.server.is_empty() {
-        None
-    } else {
-        server_name(pb, &picked.server).await?
-    };
-    let collection = if picked.collection_id.is_empty() {
-        PLAYER_SCREENSHOTS_COLLECTION
-    } else {
-        &picked.collection_id
-    };
-    Ok(Some(ScreenshotPick {
+    }
+    let picked: Vec<_> = screenshots
+        .choose_multiple(&mut rand::thread_rng(), SCREENSHOTS_SHOWN)
+        .collect();
+    let mut picks = Vec::new();
+    for shot in picked {
+        let server = if shot.server.is_empty() {
+            None
+        } else {
+            server_name(pb, &shot.server).await?
+        };
+        let collection = if shot.collection_id.is_empty() {
+            PLAYER_SCREENSHOTS_COLLECTION
+        } else {
+            &shot.collection_id
+        };
+        picks.push(ScreenshotPick {
+            url: file_url(collection, &shot.id, &shot.screenshot),
+            name: shot.name.clone(),
+            server: server.unwrap_or_default(),
+            date: shot.created_at.clone(),
+        });
+    }
+    Ok(Some(ScreenshotYear {
         count: screenshots.len(),
-        url: file_url(collection, &picked.id, &picked.screenshot),
-        name: picked.name,
-        server: server.unwrap_or_default(),
-        date: picked.created_at,
+        picks,
     }))
 }
 
@@ -482,7 +447,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_screenshot_of_the_member_and_year_is_picked_and_counted() {
+    async fn screenshots_of_the_member_and_year_are_picked_and_counted() {
         crate::config::init();
         let mut server = Server::new_async().await;
         let filter = |user: &str| {
@@ -494,7 +459,13 @@ mod tests {
             json!({"id":id,"collectionId":"col","name":"Base","server":"s1",
                 "screenshot":file,"created_at":"2026-06-14 10:00:00.000Z"})
         };
-        let rows = json!([shot("a", "a.png"), shot("b", "b.png"), shot("c", "")]);
+        let rows = json!([
+            shot("a", "a.png"),
+            shot("b", "b.png"),
+            shot("c", ""),
+            shot("d", "d.png"),
+            shot("e", "e.png")
+        ]);
         respond(&mut server, "player_screenshots", &filter("user"), rows).await;
         respond(
             &mut server,
@@ -511,15 +482,22 @@ mod tests {
         )
         .await;
         let pb = PocketbaseClient::for_test(server.url(), "test-token");
-        let picked = pick_screenshot(&pb, "user", 2026).await.unwrap().unwrap();
-        assert_eq!(picked.count, 2);
-        assert_eq!(picked.server, "La Vanilla");
+        let picked = pick_screenshots(&pb, "user", 2026).await.unwrap().unwrap();
+        assert_eq!((picked.count, picked.picks.len()), (4, 3));
+        let mut urls: Vec<_> = picked.picks.iter().map(|pick| pick.url.as_str()).collect();
+        urls.sort_unstable();
+        urls.dedup();
+        assert_eq!(urls.len(), 3);
+        for pick in &picked.picks {
+            assert_eq!(pick.server, "La Vanilla");
+            assert!(
+                ["a", "b", "d", "e"]
+                    .iter()
+                    .any(|id| { pick.url.ends_with(&format!("/api/files/col/{id}/{id}.png")) })
+            );
+        }
         assert!(
-            picked.url.ends_with("/api/files/col/a/a.png")
-                || picked.url.ends_with("/api/files/col/b/b.png")
-        );
-        assert!(
-            pick_screenshot(&pb, "nobody", 2026)
+            pick_screenshots(&pb, "nobody", 2026)
                 .await
                 .unwrap()
                 .is_none()
@@ -527,7 +505,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn badges_and_connections_follow_the_linked_accounts() {
+    async fn connections_follow_the_linked_accounts() {
         crate::config::init();
         let mut server = Server::new_async().await;
         let year = |field: &str| {
@@ -541,28 +519,6 @@ mod tests {
                 {"id":"java","account_id":"123456781234123412341234567890ab"},
                 {"id":"steam","account_id":"76561198000000000"}
             ]),
-        )
-        .await;
-        respond(
-            &mut server,
-            "badges_earned",
-            &format!(
-                "(discord_user = 'user' || player = 'java' || player = 'steam') && {}",
-                year("date_received")
-            ),
-            json!([
-                {"badge":"old","date_received":"2026-02-01 10:00:00.000Z"},
-                {"badge":"new","date_received":"2026-11-01 10:00:00.000Z"},
-                {"badge":"old","date_received":"2026-03-01 10:00:00.000Z"},
-                {"badge":"deleted","date_received":"2026-04-01 10:00:00.000Z"}
-            ]),
-        )
-        .await;
-        respond(
-            &mut server,
-            "badges",
-            "",
-            json!([{"id":"old","image":"old.png"},{"id":"new","image":"https://cdn.discordapp.com/new.png"}]),
         )
         .await;
         // Only the Minecraft account counts.
@@ -587,11 +543,6 @@ mod tests {
         .await;
         let pb = PocketbaseClient::for_test(server.url(), "test-token");
         let players = linked_players(&pb, "user", "123").await.unwrap();
-        let earned = badges(&pb, "user", &players, 2026).await.unwrap();
-        let ids: Vec<_> = earned.iter().map(|badge| badge.id.as_str()).collect();
-        assert_eq!(ids, ["new", "old"]);
-        assert_eq!(earned[0].url, "https://cdn.discordapp.com/new.png");
-        assert!(earned[1].url.ends_with("/api/files/badges/old/old.png"));
         let log = connections(&pb, &players, 2026).await.unwrap().unwrap();
         assert_eq!((log.count, log.favorite.as_deref()), (4, Some("Cobblemon")));
         assert_eq!((log.days, log.servers), (2, 2));

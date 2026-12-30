@@ -71,7 +71,7 @@ test('the retrospective has its own card and explains a year without activity', 
     const member=tools();
     await member.get('retrospective-generate').events.click();
     assert.equal(member.requests.at(-1).path,'/create_my_retrospective');
-    assert.equal(member.get('retrospective-result').children[0].alt,'Rétrospective Discord 2026');
+    assert.equal(member.get('retrospective-result').children[0].alt,'Rétrospective Antre des Loutres 2026');
     assert.deepEqual(member.get('discord-result').children,['example']);
     const without=tools(Object.assign(new Error('HTTP 404'),{status:404}));
     await without.get('retrospective-generate').events.click();

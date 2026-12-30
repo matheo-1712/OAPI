@@ -117,7 +117,7 @@ pub async fn create_discord_summary_by_id(
         (status = 200, description = "Personal retrospective card; URL requires the owner's or administrator's session", body = ImageResponse),
         (status = 400, description = "Invalid session Discord ID"),
         (status = 401, description = "Authentication required"),
-        (status = 404, description = "Nothing recorded in 2026: no activity, game, badge, connection or screenshot"),
+        (status = 404, description = "Nothing recorded in 2026: no activity, game, connection or screenshot"),
         (status = 429, description = "Route quota exceeded (10 requests per minute); Retry-After in seconds"),
         (status = 500, description = "Image generation unavailable")
     )
@@ -154,7 +154,7 @@ fn check_retrospective_access(id: &str, claims: &JwtClaims) -> Result<(), (Statu
         (status = 400, description = "Invalid Discord ID"),
         (status = 401, description = "Service key or session required"),
         (status = 403, description = "User belongs to another account"),
-        (status = 404, description = "Nothing recorded in 2026: no activity, game, badge, connection or screenshot"),
+        (status = 404, description = "Nothing recorded in 2026: no activity, game, connection or screenshot"),
         (status = 429, description = "Route quota exceeded (20 requests per minute); Retry-After in seconds"),
         (status = 500, description = "Image generation unavailable")
     )
@@ -232,7 +232,7 @@ pub async fn my_latest_retrospective(Extension(claims): Extension<JwtClaims>) ->
         (status = 400, description = "Invalid Discord ID"),
         (status = 401, description = "Authentication required"),
         (status = 403, description = "User belongs to another account"),
-        (status = 404, description = "Nothing recorded in 2026: no activity, game, badge, connection or screenshot"),
+        (status = 404, description = "Nothing recorded in 2026: no activity, game, connection or screenshot"),
         (status = 429, description = "Route quota exceeded (10 requests per minute); Retry-After in seconds"),
         (status = 500, description = "Image generation unavailable")
     )

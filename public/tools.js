@@ -16,7 +16,7 @@ const accountCards = {
     minecraft: { field: 'card', operation: 'create_minecraft_summary_by_id' },
     trainer: { field: 'trainer_card', operation: 'create_trainer_card' }
 };
-const cardNames = { discord: 'Carte de profil Discord', retrospective: 'Rétrospective Discord 2026', minecraft: 'Carte de profil Minecraft', trainer: 'Carte de dresseur Cobblemon' };
+const cardNames = { discord: 'Carte de profil Discord', retrospective: 'Rétrospective Antre des Loutres 2026', minecraft: 'Carte de profil Minecraft', trainer: 'Carte de dresseur Cobblemon' };
 const examples = Object.fromEntries(Object.keys(cardNames).map(kind => [kind, [...byId(kind + '-result').children]]));
 // Accounts without the data a card is about.
 const missingData = { trainer: 'Ce compte n’a pas encore de données Cobblemon.', retrospective: 'Rien d’enregistré pour vous en 2026.' };
@@ -30,9 +30,8 @@ function showCard(kind, card) {
     const url = OAPI.imageURL(card.url, location.origin);
     const image = document.createElement('img');
     image.alt = cardNames[kind];
-    image.width = 1100;
-    // The retrospective is shorter without games or screenshots: the real size applies once loaded.
-    image.height = kind === 'retrospective' ? 2304 : 650;
+    // The retrospective is shorter without some of its rows: the real size applies once loaded.
+    [image.width, image.height] = kind === 'retrospective' ? [1680, 1218] : [1100, 650];
     image.addEventListener('error', () => { byId(kind + '-status').textContent = 'L’aperçu de la carte est indisponible. Essayez de l’actualiser.'; });
     image.src = url;
     const date = document.createElement('p');
