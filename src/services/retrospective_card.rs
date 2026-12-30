@@ -144,7 +144,7 @@ fn file_name(
     let mut activity = activity.clone();
     activity.fetched_at.clear();
     let data = serde_json::to_vec(&(
-        "retrospective-v4",
+        "retrospective-v5",
         &user.username,
         &user.avatar_url,
         activity,
@@ -988,7 +988,7 @@ fn draw_screenshot(
         OUTLINE,
     );
     let posted = if plural { "postés" } else { "posté" };
-    line(&format!("{posted} sur l’ADL en {year}"), 172, 19.0, BARK);
+    line(&format!("{posted} sur le site en {year}"), 172, 19.0, BARK);
 
     line("Tiré au hasard", 302, 19.0, BARK);
     let mut y = 328;
