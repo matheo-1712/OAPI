@@ -49,7 +49,9 @@ use utoipa_swagger_ui::SwaggerUi;
         handlers::save_link_handler::link_mkds_save,
         handlers::discord_handler::create_discord_summary_by_id,
         handlers::discord_handler::create_my_discord_summary,
+        handlers::discord_handler::my_latest_discord_summary,
         handlers::minecraft_handler::create_minecraft_summary_by_id,
+        handlers::minecraft_handler::create_trainer_card,
         handlers::minecraft_handler::my_accounts,
         handlers::monitoring_handler::get_monitoring_status,
         handlers::monitoring_handler::check_single_service
@@ -328,6 +330,7 @@ mod openapi_tests {
             ("/investor/stats", "get"),
             ("/discord/stats/me", "get"),
             ("/minecraft/accounts/me", "get"),
+            ("/minecraft/trainer-card/{uuid}", "post"),
             ("/admin/discord/stats", "get"),
             ("/badges/me/refresh", "post"),
             ("/badges/players/{player}/refresh", "post"),
@@ -360,7 +363,11 @@ mod openapi_tests {
             json["paths"][&personal_image_path]["post"]["security"][0],
             serde_json::json!({"session_cookie":[]})
         );
-        assert_eq!(json["paths"].as_object().unwrap().len(), 33);
+        assert_eq!(
+            json["paths"][&personal_image_path]["get"]["operationId"],
+            "my_latest_discord_summary"
+        );
+        assert_eq!(json["paths"].as_object().unwrap().len(), 34);
         for item in json["paths"].as_object().unwrap().values() {
             for operation in item.as_object().unwrap().values() {
                 assert!(operation["responses"]["429"].is_object());

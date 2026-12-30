@@ -52,7 +52,10 @@ pub struct DiscordActivity {
     /// False if daily history is incomplete; day records use known dates only.
     pub daily_complete: bool,
     pub record_messages_day: Option<ActivityDay>,
+    /// For one member, days above 24 hours are recording errors and are skipped.
     pub record_vocal_day: Option<ActivityDay>,
+    /// First date considered for day records; older dates were imported and are unreliable.
+    pub records_since: String,
     pub favorite_text_channel: Option<ChannelTotal>,
     pub favorite_voice_channel: Option<ChannelTotal>,
     /// Most regularly present companion, ranked by distinct days together, excluding migration.

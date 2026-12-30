@@ -288,6 +288,7 @@ pub async fn me(jar: CookieJar) -> impl IntoResponse {
             "authenticated": true,
             "username": claims.username,
             "role": claims.role,
+            "avatar_url": claims.profile.and_then(|profile| profile.avatar_url),
         }))
         .into_response();
     }
@@ -463,6 +464,7 @@ mod tests {
             "/tools.html"
         );
         assert_eq!(safe_return_to(Some("/".to_string())), "/");
+        assert_eq!(safe_return_to(Some("/#cartes".to_string())), "/#cartes");
         assert_eq!(
             safe_return_to(Some("/api/auth/me".to_string())),
             "/api/auth/me"

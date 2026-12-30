@@ -7,9 +7,10 @@
     };
     const names = Object.keys(themes);
     const root = document.documentElement;
-    const read = () => { try { return localStorage.getItem('theme'); } catch (_) { return null; } };
+    const read = key => { try { return localStorage.getItem(key); } catch (_) { return null; } };
     const save = name => { try { localStorage.setItem('theme', name); } catch (_) { /* The theme still applies to this page. */ } };
-    const saved = read();
+    root.toggleAttribute('data-member', read('member') === '1');
+    const saved = read('theme');
     root.dataset.theme = names.includes(saved) ? saved : names[0];
 
     document.addEventListener('DOMContentLoaded', () => {

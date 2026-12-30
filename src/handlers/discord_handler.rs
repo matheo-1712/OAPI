@@ -6,7 +6,12 @@
 use crate::actions::discord_actions;
 use crate::models::ImageResponse;
 use crate::models::{JwtClaims, Role};
-use axum::{Extension, Json, extract::Path, http::StatusCode};
+use axum::{
+    Extension, Json,
+    extract::Path,
+    http::StatusCode,
+    response::{IntoResponse, Response},
+};
 use tracing::{error, info};
 
 /// Generate the connected user's Discord image without supplying an ID.
@@ -26,6 +31,25 @@ pub async fn create_my_discord_summary(
     Extension(claims): Extension<JwtClaims>,
 ) -> Result<Json<ImageResponse>, (StatusCode, String)> {
     create_discord_summary_by_id(Path(claims.sub.clone()), Extension(claims)).await
+}
+
+/// Latest Discord image already generated for the connected user, without generating one.
+#[utoipa::path(
+    get,
+    path = "/discord-summary/me",
+    tag = "Discord",
+    responses(
+        (status = 200, description = "Latest personal image; URL requires the owner's or administrator's session", body = ImageResponse),
+        (status = 204, description = "No image generated yet"),
+        (status = 401, description = "Authentication required")
+    )
+)]
+pub async fn my_latest_discord_summary(Extension(claims): Extension<JwtClaims>) -> Response {
+    let directory = crate::utils::paths::DISCORD_SUMMARY_DIR;
+    match crate::services::image_service::latest_card(directory, &claims.sub).await {
+        Some(card) => Json(card).into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    }
 }
 
 /// Generates a Discord summary image for a specific user.

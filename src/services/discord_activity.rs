@@ -29,16 +29,33 @@ fn channel_entry<'a>(
 /// Migration snapshot: cumulative 2025 history, not a real activity day.
 const MIGRATION_DATE: &str = "2025-01-01";
 
+/// Older days were imported on 2026-05-24 and may hold several days under one date:
+/// they count in totals and `daily`, never as day records.
+const RECORDS_SINCE: &str = "2026-05-24";
+
+/// One member cannot spend more than this in voice during a day. The bot sometimes stores
+/// more on a single date: those hours stay in the totals but cannot be a day record.
+const MAX_MEMBER_DAY_HOURS: f64 = 24.0;
+
+/// Statistics of several members together: a day may exceed 24 hours.
 pub fn aggregate(stats: &[DiscordStats]) -> Result<DiscordActivity, String> {
-    aggregate_with_mentions(stats, &[])
+    aggregate_rows(stats, &[], f64::INFINITY)
 }
 
-/// Same as [`aggregate`], with `mentions`: `(date_stats, companion)` taken from other
+/// Statistics of one member, with `mentions`: `(date_stats, companion)` taken from other
 /// members' records that mention this member. The bot does not fill `vocal_with`
 /// symmetrically, so a day counts as shared when either member recorded the other.
-pub fn aggregate_with_mentions(
+pub fn aggregate_member(
     stats: &[DiscordStats],
     mentions: &[(String, DiscordVoiceConnection)],
+) -> Result<DiscordActivity, String> {
+    aggregate_rows(stats, mentions, MAX_MEMBER_DAY_HOURS)
+}
+
+fn aggregate_rows(
+    stats: &[DiscordStats],
+    mentions: &[(String, DiscordVoiceConnection)],
+    max_day_hours: f64,
 ) -> Result<DiscordActivity, String> {
     let mut days: BTreeMap<String, ActivityDay> = BTreeMap::new();
     let mut text: BTreeMap<String, ChannelTotal> = BTreeMap::new();
@@ -149,7 +166,7 @@ pub fn aggregate_with_mentions(
     // Sorted keys and strict comparison make ties deterministic (earliest date / lowest ID).
     let record_messages_day = daily
         .iter()
-        .filter(|d| d.message_count > 0)
+        .filter(|d| d.date.as_str() >= RECORDS_SINCE && d.message_count > 0)
         .fold(None::<&ActivityDay>, |best, d| {
             if best.is_none_or(|b| d.message_count > b.message_count) {
                 Some(d)
@@ -160,7 +177,11 @@ pub fn aggregate_with_mentions(
         .cloned();
     let record_vocal_day = daily
         .iter()
-        .filter(|d| d.vocal_hours > 0.0)
+        .filter(|d| {
+            d.date.as_str() >= RECORDS_SINCE
+                && d.vocal_hours > 0.0
+                && d.vocal_hours <= max_day_hours
+        })
         .fold(None::<&ActivityDay>, |best, d| {
             if best.is_none_or(|b| d.vocal_hours > b.vocal_hours) {
                 Some(d)
@@ -234,6 +255,7 @@ pub fn aggregate_with_mentions(
         daily_complete: undated_records == 0,
         record_messages_day,
         record_vocal_day,
+        records_since: RECORDS_SINCE.into(),
         favorite_text_channel,
         favorite_voice_channel,
         top_voice_companion,
@@ -246,6 +268,37 @@ pub fn aggregate_with_mentions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn unreliable_days_stay_in_totals_but_are_never_records() {
+        let empty = || serde_json::json!([]);
+        let rows = [
+            // Imported history: several days may be stored on a single date.
+            row("2026-04-21", 500, 23.0, empty(), empty()),
+            row("2026-05-23", 400, 20.0, empty(), empty()),
+            // Two rows of the same date add up to more than a day.
+            row("2026-06-01", 1, 16.3, empty(), empty()),
+            row("2026-06-01", 1, 60.0, empty(), empty()),
+            row("2026-05-24", 5, 9.25, empty(), empty()),
+        ];
+        let member = aggregate_member(&rows, &[]).unwrap();
+        let record = member.record_vocal_day.unwrap();
+        assert_eq!(
+            (record.date.as_str(), record.vocal_hours),
+            ("2026-05-24", 9.25)
+        );
+        assert_eq!(member.record_messages_day.unwrap().date, "2026-05-24");
+        assert_eq!(member.records_since, "2026-05-24");
+        assert_eq!(member.total_messages, 907);
+        assert!((member.total_vocal_hours - 128.55).abs() < 1e-9);
+        assert_eq!(member.daily.len(), 4);
+        // Several members together can exceed 24 hours in a day.
+        let global = aggregate(&rows).unwrap();
+        assert_eq!(global.record_vocal_day.unwrap().date, "2026-06-01");
+        // Only unreliable days: no record rather than a wrong one.
+        let imported = aggregate_member(&rows[..2], &[]).unwrap();
+        assert!(imported.record_vocal_day.is_none() && imported.record_messages_day.is_none());
+    }
+
     #[test]
     fn companions_rank_by_regularity_even_when_durations_are_available() {
         let make = |date: &str, companions: serde_json::Value| {

@@ -12,17 +12,22 @@ fn permitted(url: &reqwest::Url, pocketbase: &str) -> bool {
     {
         return url.path().starts_with("/api/files/");
     }
-    url.scheme() == "https"
-        && url.port().is_none()
-        && matches!(
-            url.host_str(),
-            Some(
-                "cdn.discordapp.com"
-                    | "media.discordapp.net"
-                    | "mc-heads.net"
-                    | "textures.minecraft.net"
-            )
+    if url.scheme() != "https" || url.port().is_some() {
+        return false;
+    }
+    // Pokémon sprites of the trainer cards.
+    if url.host_str() == Some("play.pokemonshowdown.com") {
+        return url.path().starts_with("/sprites/");
+    }
+    matches!(
+        url.host_str(),
+        Some(
+            "cdn.discordapp.com"
+                | "media.discordapp.net"
+                | "mc-heads.net"
+                | "textures.minecraft.net"
         )
+    )
 }
 
 pub async fn download(url: &str) -> Option<DynamicImage> {
@@ -74,6 +79,7 @@ mod tests {
             "https://cdn.discordapp.com/avatars/a.png",
             "https://mc-heads.net/avatar/a/200",
             "https://textures.minecraft.net/texture/abc",
+            "https://play.pokemonshowdown.com/sprites/gen5/luxray.png",
         ] {
             assert!(permitted(&reqwest::Url::parse(url).unwrap(), pb), "{url}");
         }
@@ -86,6 +92,8 @@ mod tests {
             "https://cdn.discordapp.com:8443/a",
             "http://cdn.discordapp.com/a",
             "http://textures.minecraft.net/texture/abc",
+            "https://play.pokemonshowdown.com/data/pokedex.json",
+            "https://play.pokemonshowdown.com/sprites/../data/pokedex.json",
         ] {
             assert!(!permitted(&reqwest::Url::parse(url).unwrap(), pb), "{url}");
         }

@@ -8,7 +8,9 @@ pub struct ImageRequest {
     pub height: u32,
 }
 
-#[derive(Serialize, Deserialize, ToSchema, Clone)]
+#[derive(Serialize, Deserialize, ToSchema, Clone, Debug, PartialEq)]
 pub struct ImageResponse {
     pub url: String,
+    /// Last time this card was generated or confirmed up to date (RFC 3339, UTC).
+    pub generated_at: String,
 }

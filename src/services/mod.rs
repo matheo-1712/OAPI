@@ -8,6 +8,7 @@ pub mod purge_service;
 pub mod scheduler;
 pub mod skin_render;
 pub mod skin_service;
+pub mod trainer_card;
 
 // Re-export for easier access if desired
 pub use image_service::{generate_discord_profile, generate_minecraft_profile};

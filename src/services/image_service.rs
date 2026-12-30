@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
+use std::time::SystemTime;
 
 // --- Visual Configuration Constants ---
 const CARD_WIDTH: u32 = 1100;
@@ -33,7 +34,7 @@ const COLOR_SEPARATOR: [u8; 4] = [40, 41, 45, 255];
 
 const FONT_DATA: &[u8] = include_bytes!("../../public/font/ARIAL.TTF");
 /// Parsed once for every generated image.
-static FONT: std::sync::LazyLock<Font<'static>> =
+pub(super) static FONT: std::sync::LazyLock<Font<'static>> =
     std::sync::LazyLock::new(|| Font::try_from_bytes(FONT_DATA).expect("Error loading FONT"));
 
 struct Rect {
@@ -159,13 +160,17 @@ pub async fn generate_minecraft_profile(player: MinecraftPlayer) -> Result<Image
     let player_hash = calculate_minecraft_hash(&player)?;
     let file_name = format!("{}.png", player_hash);
     let file_path = user_dir.join(&file_name);
-    let public_url = format!(
-        "/generated_images/minecraft_summary/{}/{}",
-        player.account_id, file_name
-    );
+    let owner = player.account_id.clone();
 
+    // Same data as an existing card: it is up to date as of now.
     if tokio::fs::try_exists(&file_path).await.unwrap_or(false) {
-        return Ok(ImageResponse { url: public_url });
+        mark_current(file_path).await;
+        return Ok(card(
+            paths::MINECRAFT_SUMMARY_DIR,
+            &owner,
+            &file_name,
+            SystemTime::now(),
+        ));
     }
 
     let mut img = RgbaImage::new(CARD_WIDTH, CARD_HEIGHT);
@@ -435,7 +440,12 @@ pub async fn generate_minecraft_profile(player: MinecraftPlayer) -> Result<Image
     }
 
     persist_in_background(img, file_path).await?;
-    Ok(ImageResponse { url: public_url })
+    Ok(card(
+        paths::MINECRAFT_SUMMARY_DIR,
+        &owner,
+        &file_name,
+        SystemTime::now(),
+    ))
 }
 
 /// Service for generating a Discord profile image summary.
@@ -467,13 +477,17 @@ pub async fn generate_discord_profile(
     );
     let file_name = format!("{}.png", user_hash);
     let file_path = user_dir.join(&file_name);
-    let public_url = format!(
-        "/generated_images/discord_summary/{}/{}",
-        user.discord_id, file_name
-    );
+    let owner = user.discord_id.clone();
 
+    // Same data as an existing card: it is up to date as of now.
     if tokio::fs::try_exists(&file_path).await.unwrap_or(false) {
-        return Ok(ImageResponse { url: public_url });
+        mark_current(file_path).await;
+        return Ok(card(
+            paths::DISCORD_SUMMARY_DIR,
+            &owner,
+            &file_name,
+            SystemTime::now(),
+        ));
     }
 
     let mut img = RgbaImage::new(CARD_WIDTH, CARD_HEIGHT);
@@ -741,7 +755,12 @@ pub async fn generate_discord_profile(
     }
 
     persist_in_background(img, file_path).await?;
-    Ok(ImageResponse { url: public_url })
+    Ok(card(
+        paths::DISCORD_SUMMARY_DIR,
+        &owner,
+        &file_name,
+        SystemTime::now(),
+    ))
 }
 
 pub fn valid_discord_id(id: &str) -> bool {
@@ -759,8 +778,60 @@ pub fn valid_uuid(uuid: &str) -> bool {
                     .all(|&index| uuid.as_bytes()[index] == b'-')))
 }
 
+pub(super) fn card(
+    directory: &str,
+    owner: &str,
+    file_name: &str,
+    date: SystemTime,
+) -> ImageResponse {
+    ImageResponse {
+        url: format!("/{directory}/{owner}/{file_name}"),
+        generated_at: chrono::DateTime::<chrono::Utc>::from(date).to_rfc3339(),
+    }
+}
+
+/// The modification date of a card is its generation date, and the cleanup keeps the newest.
+pub(super) async fn mark_current(file_path: std::path::PathBuf) {
+    let touched = tokio::task::spawn_blocking(move || {
+        fs::File::options()
+            .write(true)
+            .open(file_path)?
+            .set_modified(SystemTime::now())
+    })
+    .await;
+    if !matches!(touched, Ok(Ok(()))) {
+        tracing::warn!("Unable to update the date of a generated card");
+    }
+}
+
+/// Latest card already published for `owner` in `directory` (see [`paths`]), if any.
+pub async fn latest_card(directory: &str, owner: &str) -> Option<ImageResponse> {
+    // The owner becomes a path segment.
+    if !valid_discord_id(owner) && !valid_uuid(owner) {
+        return None;
+    }
+    let mut entries = tokio::fs::read_dir(Path::new(directory).join(owner))
+        .await
+        .ok()?;
+    let mut latest: Option<(SystemTime, String)> = None;
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        // Same names as the download route: never a temporary file.
+        let published = name.strip_suffix(".png").is_some_and(|hash| {
+            hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+        });
+        let Ok(modified) = entry.metadata().await.and_then(|data| data.modified()) else {
+            continue;
+        };
+        if published && latest.as_ref().is_none_or(|(date, _)| modified > *date) {
+            latest = Some((modified, name));
+        }
+    }
+    latest.map(|(date, name)| card(directory, owner, &name, date))
+}
+
 /// PNG encoding and the fsync are CPU and disk bound: run them off the async workers.
-async fn persist_in_background(
+pub(super) async fn persist_in_background(
     img: RgbaImage,
     file_path: std::path::PathBuf,
 ) -> Result<(), String> {
@@ -909,7 +980,7 @@ fn draw_pill_high_fidelity(
     width
 }
 
-fn draw_text_rgba(
+pub(super) fn draw_text_rgba(
     img: &mut RgbaImage,
     font: &Font,
     text: &str,
@@ -944,7 +1015,15 @@ fn draw_text_rgba(
     }
 }
 
-fn draw_text_centered_rgba(
+/// Width in pixels of a line of text.
+pub(super) fn text_width(font: &Font, text: &str, scale: Scale) -> i32 {
+    font.layout(text, scale, rusttype::point(0.0, 0.0))
+        .filter_map(|glyph| glyph.pixel_bounding_box().map(|b| b.max.x))
+        .last()
+        .unwrap_or(0)
+}
+
+pub(super) fn draw_text_centered_rgba(
     img: &mut RgbaImage,
     font: &Font,
     text: &str,
@@ -953,16 +1032,7 @@ fn draw_text_centered_rgba(
     scale: Scale,
     color: Rgba<u8>,
 ) {
-    let glyphs: Vec<_> = font
-        .layout(text, scale, rusttype::point(0.0, 0.0))
-        .collect();
-    let width = glyphs
-        .iter()
-        .rev()
-        .filter_map(|g| g.pixel_bounding_box().map(|b| b.max.x))
-        .next()
-        .unwrap_or(0);
-    let start_x = center_x - (width / 2);
+    let start_x = center_x - (text_width(font, text, scale) / 2);
     draw_text_rgba(img, font, text, start_x, y, scale, color);
 }
 
@@ -1117,6 +1187,46 @@ mod tests {
         fs::remove_dir(directory).unwrap();
     }
 
+    #[tokio::test]
+    async fn latest_card_is_the_newest_published_image_of_its_owner() {
+        let nonce = oauth2::CsrfToken::new_random();
+        let root = std::env::temp_dir().join(format!("oapi-latest-{}", nonce.secret()));
+        let owner = root.join("123");
+        fs::create_dir_all(&owner).unwrap();
+        let old = SystemTime::now() - std::time::Duration::from_secs(3600);
+        let names = ["a", "b"].map(|digit| format!("{}.png", digit.repeat(64)));
+        for name in &names {
+            fs::write(owner.join(name), b"png").unwrap();
+        }
+        let first = owner.join(&names[0]);
+        fs::File::options()
+            .write(true)
+            .open(&first)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        // Unpublished files are ignored, even when newer.
+        fs::write(owner.join("b.tmp"), b"tmp").unwrap();
+        fs::write(owner.join("other.png"), b"png").unwrap();
+        let directory = root.to_str().unwrap();
+        let latest = latest_card(directory, "123").await.unwrap();
+        assert!(latest.url.ends_with(&format!("/123/{}", names[1])));
+        // Asking again for unchanged data makes that card the latest one.
+        fs::File::options()
+            .write(true)
+            .open(owner.join(&names[1]))
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        mark_current(first).await;
+        let latest = latest_card(directory, "123").await.unwrap();
+        assert!(latest.url.ends_with(&format!("/123/{}", names[0])));
+        assert!(chrono::DateTime::parse_from_rfc3339(&latest.generated_at).is_ok());
+        assert!(latest_card(directory, "456").await.is_none());
+        assert!(latest_card(directory, "..").await.is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
+
     /// Rewrites the example cards shown on the website, with invented data:
     /// `cargo test regenerate_public_examples -- --ignored`
     #[tokio::test]
@@ -1155,6 +1265,7 @@ mod tests {
             daily_complete: true,
             record_messages_day: None,
             record_vocal_day: None,
+            records_since: "2026-05-24".into(),
             favorite_text_channel: Some(channel("général")),
             favorite_voice_channel: Some(channel("La rivière")),
             top_voice_companion: Some(crate::models::discord_activity::VoiceCompanion {

@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod cobblemon;
 mod common;
 mod discord;
 pub mod investor;

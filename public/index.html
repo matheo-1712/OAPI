@@ -13,7 +13,7 @@
     <header class="topbar">
         <a class="brand" href="/" aria-current="page">Otter API</a>
         <nav class="top-links" aria-label="Navigation principale">
-            <a href="/tools.html">Mes cartes</a>
+            <a href="/#cartes">Mes cartes</a>
             <a href="/explorer.html">API</a>
             <a href="/monitoring.html">Monitoring</a>
             <span id="account-name" class="account-name" hidden></span>
@@ -22,13 +22,116 @@
     </header>
     <main id="main">
         <div class="band">
-            <div class="wrap">
+            <div class="wrap guest">
                 <h1>Otter API</h1>
                 <p>L’API de l’Antre des Loutres : cartes de profil et état des serveurs.</p>
             </div>
+            <div class="wrap member identity">
+                <img id="profile-avatar" width="80" height="80" alt="" referrerpolicy="no-referrer" hidden>
+                <div>
+                    <h1 id="profile-name">Mon profil</h1>
+                    <p id="profile-role"></p>
+                </div>
+            </div>
         </div>
         <div class="wrap content">
-            <section aria-labelledby="cards-title">
+            <!-- A new tab is one link here and one block with the same data-tab below. -->
+            <nav id="tabs" class="tabs member" aria-label="Mon profil">
+                <a href="#activite" data-tab="activite" aria-current="page">Activité</a>
+                <a href="#cartes" data-tab="cartes">Mes cartes</a>
+            </nav>
+            <div class="member tab-panel" data-tab="activite">
+                <div class="session">
+                    <p id="profile-status" role="status"></p>
+                    <button class="secondary" id="profile-retry" type="button" hidden>Réessayer</button>
+                </div>
+                <div id="profile" hidden>
+                    <div class="stats-grid four">
+                        <div class="stat-box"><div class="stat-value" id="total-messages"></div><div class="stat-label">Messages</div></div>
+                        <div class="stat-box"><div class="stat-value" id="total-voice"></div><div class="stat-label">En vocal</div></div>
+                        <div class="stat-box"><div class="stat-value stat-name" id="text-channel"></div><div class="stat-label">Salon texte favori</div></div>
+                        <div class="stat-box"><div class="stat-value stat-name" id="voice-channel"></div><div class="stat-label">Salon vocal favori</div></div>
+                    </div>
+                    <div class="tool-grid charts">
+                    <section class="card" aria-labelledby="messages-title">
+                        <h2 id="messages-title">Messages, 30 derniers jours</h2>
+                        <p id="messages-readout"></p>
+                        <div class="chart" aria-hidden="true">
+                            <span id="messages-top" class="chart-top"></span>
+                            <div id="messages-plot" class="chart-plot"></div>
+                            <div class="chart-axis"><span id="messages-start"></span><span id="messages-end"></span></div>
+                        </div>
+                    </section>
+                    <section class="card" aria-labelledby="voice-title">
+                        <h2 id="voice-title">Heures en vocal, 30 derniers jours</h2>
+                        <p id="voice-readout"></p>
+                        <div class="chart" aria-hidden="true">
+                            <span id="voice-top" class="chart-top"></span>
+                            <div id="voice-plot" class="chart-plot"></div>
+                            <div class="chart-axis"><span id="voice-start"></span><span id="voice-end"></span></div>
+                        </div>
+                    </section>
+                    </div>
+                    <details>
+                        <summary>Voir les chiffres par jour</summary>
+                        <div class="table-scroll">
+                            <table>
+                                <thead><tr><th scope="col">Jour</th><th scope="col">Messages</th><th scope="col">Heures en vocal</th></tr></thead>
+                                <tbody id="days-table"></tbody>
+                            </table>
+                        </div>
+                    </details>
+                    <section class="tools" id="records-section" aria-labelledby="records-title">
+                        <h2 id="records-title">Records</h2>
+                        <dl id="records" class="records"></dl>
+                    </section>
+                    <p id="profile-note" class="note"></p>
+                </div>
+            </div>
+            <div class="member tab-panel" data-tab="cartes" hidden>
+                <div class="tool-grid">
+                    <section class="card" aria-labelledby="discord-title">
+                        <h2 id="discord-title">Carte Discord</h2>
+                        <div id="discord-result" class="tool-output">
+                            <img src="/examples/discord.png" width="1100" height="650" alt="Exemple de carte Discord, avec des données fictives">
+                            <p>Exemple avec des données fictives.</p>
+                        </div>
+                        <p id="discord-status" role="status" aria-live="polite"></p>
+                        <button id="discord-generate" type="button">Générer ma carte</button>
+                    </section>
+                    <section class="card" aria-labelledby="minecraft-title">
+                        <h2 id="minecraft-title">Carte Minecraft</h2>
+                        <div id="minecraft-result" class="tool-output">
+                            <img src="/examples/minecraft.png" width="1100" height="650" alt="Exemple de carte Minecraft, avec des données fictives">
+                            <p>Exemple avec des données fictives.</p>
+                        </div>
+                        <p id="minecraft-status" role="status" aria-live="polite"></p>
+                        <form id="minecraft-form">
+                            <div id="minecraft-choice" hidden><label for="minecraft-account">Compte Minecraft</label><select id="minecraft-account"></select></div>
+                            <div id="minecraft-manual" hidden><label for="minecraft-uuid">UUID du joueur</label><input id="minecraft-uuid" autocomplete="off" spellcheck="false" placeholder="12345678-1234-1234-1234-1234567890ab"></div>
+                            <button id="minecraft-generate" type="submit">Générer ma carte</button>
+                        </form>
+                    </section>
+                    <section class="card" aria-labelledby="trainer-title">
+                        <h2 id="trainer-title">Carte de dresseur Cobblemon</h2>
+                        <div id="trainer-result" class="tool-output">
+                            <img src="/examples/trainer.png" width="1100" height="650" alt="Exemple de carte de dresseur, avec des données fictives">
+                            <p>Exemple avec des données fictives.</p>
+                        </div>
+                        <p id="trainer-status" role="status" aria-live="polite"></p>
+                        <form id="trainer-form">
+                            <div id="trainer-choice" hidden><label for="trainer-account">Compte Minecraft</label><select id="trainer-account"></select></div>
+                            <div id="trainer-manual" hidden><label for="trainer-uuid">UUID du joueur</label><input id="trainer-uuid" autocomplete="off" spellcheck="false" placeholder="12345678-1234-1234-1234-1234567890ab"></div>
+                            <button id="trainer-generate" type="submit">Générer ma carte</button>
+                        </form>
+                    </section>
+                </div>
+            </div>
+            <div class="session guest">
+                <p>Connectez-vous pour voir ici le résumé de votre profil Discord.</p>
+                <a class="button" href="/api/auth/login?return_to=/">Se connecter avec Discord</a>
+            </div>
+            <section id="cartes" class="guest" aria-labelledby="cards-title">
                 <h2 id="cards-title">Cartes de profil</h2>
                 <div class="tool-grid examples">
                     <div>
@@ -36,25 +139,24 @@
                             <img src="/examples/discord.png" width="1100" height="650" alt="Exemple de carte Discord, avec des données fictives">
                             <figcaption>Exemple. Messages, temps vocal, salons préférés et rôles.</figcaption>
                         </figure>
-                        <a class="button" href="/tools.html#discord-title">Créer ma carte Discord</a>
+                        <a class="button" href="/api/auth/login?return_to=/%23cartes">Créer ma carte Discord</a>
                     </div>
                     <div>
                         <figure>
                             <img src="/examples/minecraft.png" width="1100" height="650" alt="Exemple de carte Minecraft, avec des données fictives">
                             <figcaption>Exemple. Temps de jeu, blocs, distance et serveurs préférés.</figcaption>
                         </figure>
-                        <a class="button" href="/tools.html#minecraft-title">Créer ma carte Minecraft</a>
+                        <a class="button" href="/api/auth/login?return_to=/%23cartes">Créer ma carte Minecraft</a>
+                    </div>
+                    <div>
+                        <figure>
+                            <img src="/examples/trainer.png" width="1100" height="650" alt="Exemple de carte de dresseur Cobblemon, avec des données fictives">
+                            <figcaption>Exemple. Pokédex, captures, combats, skin en 3D et équipe Cobblemon.</figcaption>
+                        </figure>
+                        <a class="button" href="/api/auth/login?return_to=/%23cartes">Créer ma carte de dresseur</a>
                     </div>
                 </div>
             </section>
-            <nav class="tools" aria-labelledby="services-title">
-                <h2 id="services-title">Serveurs et API</h2>
-                <ul class="link-list">
-                    <li><a href="/monitoring.html"><strong>Monitoring</strong><span>Savoir si un bot, un serveur Minecraft ou un site est en ligne</span></a></li>
-                    <li><a href="/explorer.html"><strong>Routes de l’API</strong><span>Chercher une route, ses paramètres et la tester</span></a></li>
-                    <li><a href="/swagger-ui"><strong>Swagger</strong><span>Documentation OpenAPI complète</span></a></li>
-                </ul>
-            </nav>
         </div>
     </main>
     <footer class="footer">
@@ -66,7 +168,7 @@
             <div>
                 <h2>Otter API</h2>
                 <ul>
-                    <li><a href="/tools.html">Mes cartes</a></li>
+                    <li><a href="/#cartes">Mes cartes</a></li>
                     <li><a href="/monitoring.html">Monitoring</a></li>
                     <li><a href="/explorer.html">Routes de l’API</a></li>
                     <li><a href="/swagger-ui">Swagger</a></li>
@@ -82,6 +184,9 @@
             </div>
         </div>
     </footer>
-    <script src="/session.js" defer data-load></script>
+    <script src="/session.js" defer></script>
+    <script src="/api-client.js" defer></script>
+    <script src="/tools.js" defer></script>
+    <script src="/home.js" defer></script>
 </body>
 </html>
