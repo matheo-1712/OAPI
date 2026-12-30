@@ -1,11 +1,12 @@
 'use strict';
 const OAPI = (() => {
     let specification;
-    async function request(path, method = 'GET') {
+    async function request(path, method = 'GET', body) {
         if (!path.startsWith('/') || path.startsWith('//') || /[{}\\]/.test(path)) throw new Error('Route invalide.');
         let response;
         try {
-            response = await fetch(path, { method, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(30000) });
+            const json = body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+            response = await fetch(path, { method, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(30000), ...json });
         } catch (error) {
             throw new Error(error.name === 'TimeoutError' ? 'Le serveur met trop de temps à répondre. Réessayez.' : 'Impossible de joindre l’API. Réessayez dans un instant.');
         }

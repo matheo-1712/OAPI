@@ -30,9 +30,10 @@ Le service utilise un cache intelligent pour minimiser l'utilisation du CPU et d
 
 ### 3. Carte de dresseur Cobblemon
 `POST /api/minecraft/trainer-card/{uuid}` ; `404` si le joueur n’a aucune ligne `cobblemon_stats`.
-- **Monde** : celui de la ligne `cobblemon_stats` mise à jour le plus récemment. Pokédex, captures et combats en viennent ; le temps de jeu vient de `players_stats` pour ce même serveur.
+- **Monde** : celui de la ligne `cobblemon_stats` mise à jour le plus récemment. Pokédex, captures et combats en viennent ; le temps de jeu et les morts viennent de `players_stats` pour ce même serveur.
 - **Skin** : personnage entier en 3D, dessiné par `skin_render::render_body` depuis le fichier `skin` de PocketBase, sinon depuis mc-heads.net. Bras fins, couches extérieures et anciens skins 64x32 sont gérés.
-- **Équipe** : les lignes `cobblemon_pokemon` dont `location` vaut `party`. Les sprites viennent de play.pokemonshowdown.com : la forme exacte, sinon l’espèce. Une espèce ajoutée par le serveur n’a pas de sprite et affiche une Poké Ball.
+- **Choix** : le corps JSON facultatif `{"party": [...], "stats": [...], "color": "..."}` fixe les six places (`pokemon_uuid`, ou `null` pour une place vide), cinq stats au plus et la couleur. Il est gardé dans `generated_images/trainer_card/{uuid}/choice.json` et sert aux générations suivantes sans corps. Un Pokémon relâché depuis laisse une place vide.
+- **Équipe** : sans choix (`party` absent ou `null`), les lignes `cobblemon_pokemon` dont `location` vaut `party`. Les sprites viennent de play.pokemonshowdown.com : la forme exacte, sinon l’espèce. Une espèce ajoutée par le serveur n’a pas de sprite et affiche une Poké Ball.
 - **Numéro** : tiré des quatre premiers caractères de l’UUID, donc toujours le même.
 - **Image manquante** : la carte est publiée sans elle, et la demande suivante essaie de nouveau.
 

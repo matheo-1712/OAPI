@@ -288,7 +288,72 @@ figcaption { margin-top: .6rem; color: var(--muted); }
 .error-details p { margin-top: .4rem; color: var(--muted); font-family: var(--mono); }
 
 /* ==========================================================================
-   9. SMALL SCREENS
+   9. TRAINER CARD COMPOSITION
+   The preview has the proportions of the generated image: --u is one of its pixels.
+   The --card-* colours come from the API, which draws the final card with them.
+   ========================================================================== */
+@font-face { font-family: Carte; src: local('Arial'), url('/font/ARIAL.TTF'); font-display: swap; }
+.symbols { position: absolute; width: 0; height: 0; }
+.account-choice { max-width: 22rem; margin-bottom: 1.5rem; }
+.account-choice label { margin-top: 0; }
+.composer { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 2rem; }
+.composer-preview { position: sticky; top: 6.5rem; }
+.composer-preview .trainer { margin-top: .75rem; }
+.last-card { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: .6rem; }
+.last-card a { color: var(--accent); text-decoration: underline; }
+
+.trainer { container-type: inline-size; position: relative; aspect-ratio: 1100 / 650; overflow: hidden; border: 1px solid var(--line); border-radius: .5rem; background: var(--card-background); color: var(--moustillon-face); font-family: Carte, Arial, sans-serif; line-height: 1.15; }
+.trainer-body { --u: calc(100cqw / 1100); position: absolute; inset: 0; }
+.trainer-head { position: absolute; inset: calc(22 * var(--u)) calc(32 * var(--u)) auto; display: flex; align-items: center; gap: calc(16 * var(--u)); font-size: calc(30.5 * var(--u)); }
+.trainer-head svg { width: calc(38 * var(--u)); height: calc(38 * var(--u)); }
+#trainer-number { margin-left: auto; color: var(--moustillon-shell); font-size: calc(25 * var(--u)); }
+.trainer-paper { position: absolute; top: calc(80 * var(--u)); left: calc(30 * var(--u)); width: calc(1040 * var(--u)); height: calc(372 * var(--u)); border-radius: calc(14 * var(--u)); background: var(--moustillon-face); color: var(--moustillon-ears-deep); }
+.trainer-info { position: absolute; top: calc(22 * var(--u)); left: calc(30 * var(--u)); width: calc(666 * var(--u)); }
+.trainer-info > span { display: block; color: var(--moustillon-ears); font-size: calc(15.2 * var(--u)); }
+.trainer-info > strong { display: block; height: calc(62 * var(--u)); overflow: hidden; font-size: calc(41 * var(--u)); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.trainer-info dl { margin: 0; }
+.trainer-info dl div { display: flex; align-items: center; justify-content: space-between; gap: calc(30 * var(--u)); height: calc(52 * var(--u)); border-top: 1px solid color-mix(in srgb, var(--moustillon-ears) 25%, var(--white)); }
+.trainer-info dt { flex: none; color: var(--moustillon-ears); font-size: calc(19.7 * var(--u)); }
+.trainer-info dd { min-width: 0; margin: 0; overflow: hidden; font-size: calc(23.3 * var(--u)); text-overflow: ellipsis; white-space: nowrap; }
+.trainer-player { position: absolute; top: calc(16 * var(--u)); right: calc(16 * var(--u)); width: calc(298 * var(--u)); height: calc(340 * var(--u)); border-radius: calc(10 * var(--u)); background: var(--card-panel); }
+.trainer-player svg { position: absolute; top: calc(50 * var(--u)); left: calc(29 * var(--u)); width: calc(240 * var(--u)); height: calc(240 * var(--u)); color: var(--card-mark); }
+.trainer-player img { position: absolute; top: calc(14 * var(--u)); left: calc(10 * var(--u)); width: calc(278 * var(--u)); height: calc(312 * var(--u)); }
+.trainer-party { position: absolute; top: calc(470 * var(--u)); left: calc(30 * var(--u)); display: grid; grid-template-columns: repeat(6, calc(165 * var(--u))); gap: calc(10 * var(--u)); }
+.trainer-slot { position: relative; display: flex; flex-direction: column; align-items: center; width: 100%; height: calc(154 * var(--u)); padding: calc(4 * var(--u)) calc(8 * var(--u)) 0; border: 0; border-radius: calc(10 * var(--u)); background: var(--card-slot); color: inherit; font: inherit; }
+.trainer-slot.empty { justify-content: center; padding: 0; color: var(--card-background); }
+.trainer-slot.empty svg { width: calc(50 * var(--u)); height: calc(50 * var(--u)); }
+button.trainer-slot:hover { background: var(--card-slot); outline: 2px solid var(--moustillon-shell); }
+.trainer-slot img, button.trainer-slot svg { flex: none; width: calc(96 * var(--u)); height: calc(96 * var(--u)); }
+button.trainer-slot svg { padding: calc(18 * var(--u)); opacity: .75; }
+.slot-name, .slot-level { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+.trainer-slot .slot-name { font-size: calc(17.9 * var(--u)); }
+.trainer-slot .slot-level { margin-top: calc(4 * var(--u)); font-size: calc(15.2 * var(--u)); opacity: .75; }
+.shiny::before { content: '★'; position: absolute; top: .1rem; left: .4rem; color: var(--moustillon-shell); font-size: 1rem; line-height: 1.5; }
+.trainer-slot.shiny::before { top: calc(4 * var(--u)); left: calc(12 * var(--u)); font-size: calc(24 * var(--u)); line-height: 1.2; }
+
+.picker-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: .5rem; max-height: 27rem; margin-top: 1rem; padding: 3px; overflow-y: auto; }
+.picker:empty { display: none; }
+.picker-tile { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; padding: .35rem .3rem .5rem; border-color: var(--line); background: var(--field); color: var(--text); font-size: .9rem; line-height: 1.35; }
+.picker-tile:hover { border-color: var(--accent); background: var(--field); }
+.picker-tile img, .picker-tile svg { width: 72px; height: 72px; }
+.picker-tile svg { padding: 16px; color: var(--muted); }
+.picker-tile .slot-level { color: var(--muted); font-size: .8rem; font-weight: 400; }
+.picker-tile[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.picker-tile[aria-pressed=true]::after { content: attr(data-place); position: absolute; top: .3rem; right: .3rem; min-width: 1.4rem; border-radius: 1rem; background: var(--accent); color: var(--on-accent); font-size: .8rem; line-height: 1.4rem; text-align: center; }
+.picker-tile.shiny::before { color: var(--accent); }
+
+.stat-choices { margin-top: .75rem; }
+.stat-choices label, .color-choices label { display: flex; align-items: center; gap: .7rem; margin: 0; font-weight: 400; cursor: pointer; }
+.stat-choices label { padding: .5rem 0; border-top: 1px solid var(--line); }
+.stat-choices label:has(:disabled) { opacity: .55; cursor: not-allowed; }
+.stat-choice-value { min-width: 0; margin-left: auto; color: var(--muted); text-align: right; }
+.stat-choices input, .color-choices input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); }
+.color-choices { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin-top: .9rem; }
+.swatch { width: 2.2rem; height: 1.4rem; border: 1px solid var(--line); border-radius: .3rem; background: linear-gradient(90deg, var(--card-background) 65%, var(--card-panel) 65%); }
+
+/* ==========================================================================
+   10. SMALL SCREENS
    ========================================================================== */
 @media (max-width: 760px) {
     .topbar { flex-direction: column; gap: .5rem; padding: .8rem 1.2rem; border-radius: 1.5rem; }
@@ -300,6 +365,8 @@ figcaption { margin-top: .6rem; color: var(--muted); }
     .stats-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
     .stats-grid.four .stat-value { font-size: 1.3rem; }
     .stats-grid.four .stat-name { font-size: 1.05rem; }
+    .composer { grid-template-columns: minmax(0, 1fr); }
+    .composer-preview { position: static; }
     .health-overview { flex-direction: column; align-items: stretch; gap: 1rem; }
     .footer { padding-bottom: 6rem; }
 }

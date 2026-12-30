@@ -10,18 +10,18 @@ const activity = {
     daily: [{ date: '2026-01-01', message_count: 900, vocal_hours: 9 }, { date: '2026-03-01', message_count: 40, vocal_hours: 1.5 }]
 };
 function home(session, answer, hash = '') {
-    const nodes = new Map(), requests = [], sessions = [], events = {}, accounts = [];
+    const nodes = new Map(), requests = [], sessions = [], events = {}, accounts = [], trainers = [];
     const tab = name => ({ dataset:{ tab:name }, hidden:false, current:false, setAttribute() { this.current=true; }, removeAttribute() { this.current=false; } });
-    const links = ['activite','cartes'].map(tab), panels = ['activite','cartes'].map(tab), location = { hash };
+    const links = ['activite','cartes','dresseur'].map(tab), panels = ['activite','cartes','dresseur'].map(tab), location = { hash };
     const element = () => ({ hidden:false, textContent:'', style:{}, children:[], events:{}, addEventListener(name, fn) { this.events[name]=fn; }, append(...items) { this.children.push(...items); }, replaceChildren(...items) { this.children=items; } });
     const get = id => { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id); };
     get('profile').hidden = true;
     get('tabs').children = links;
     const context = vm.createContext({ document:{ getElementById:get, createElement:element, querySelectorAll:() => panels }, Intl, location,
-        addEventListener: (name, fn) => { events[name]=fn; }, openCards: admin => accounts.push(admin), showSession: value => sessions.push(value),
+        addEventListener: (name, fn) => { events[name]=fn; }, openCards: admin => accounts.push(admin), openTrainer: admin => trainers.push(admin), showSession: value => sessions.push(value),
         OAPI:{ route: async name => '/' + name, request: async path => { requests.push(path); if (path === '/api/auth/me') return session; if (answer.error) throw answer.error; return answer; } } });
     vm.runInContext(fs.readFileSync('public/home.js','utf8'), context);
-    return { get, requests, sessions, context, links, panels, location, events, accounts };
+    return { get, requests, sessions, context, links, panels, location, events, accounts, trainers };
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
 test('visitors never trigger a profile request', async () => {
@@ -70,14 +70,16 @@ test('the start of day records is explained only when older days exist', async (
 test('tabs follow the address and load their content once, for members only', async () => {
     const page = home({ authenticated:true, username:'Loutre', role:'Admin' }, activity);
     await settle();
-    assert.deepEqual(page.panels.map(panel => panel.hidden), [false, true]);
+    assert.deepEqual(page.panels.map(panel => panel.hidden), [false, true, true]);
     assert.deepEqual(page.accounts, []);
     for (const hash of ['#cartes', '#activite', '#cartes']) { page.location.hash = hash; page.events.hashchange(); }
-    assert.deepEqual(page.panels.map(panel => panel.hidden), [true, false]);
-    assert.deepEqual(page.links.map(link => link.current), [false, true]);
+    assert.deepEqual(page.panels.map(panel => panel.hidden), [true, false, true]);
+    assert.deepEqual(page.links.map(link => link.current), [false, true, false]);
     assert.deepEqual(page.accounts, [true]);
+    for (const hash of ['#dresseur/u1', '#activite', '#dresseur']) { page.location.hash = hash; page.events.hashchange(); }
+    assert.deepEqual(page.trainers, [true]);
     page.location.hash = '#inconnu'; page.events.hashchange();
-    assert.deepEqual(page.panels.map(panel => panel.hidden), [false, true]);
+    assert.deepEqual(page.panels.map(panel => panel.hidden), [false, true, true]);
     const linked = home({ authenticated:true, username:'Loutre' }, activity, '#cartes');
     await settle();
     assert.deepEqual(linked.accounts, [false]);

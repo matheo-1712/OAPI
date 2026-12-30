@@ -96,11 +96,15 @@ function drawProfile(activity) {
 }
 // Tabs follow the address (/#cartes), so they can be linked to and work with « back ».
 let member = null;
-const openers = { cartes: () => openCards(member.role === 'Admin') };
+const openers = {
+    cartes: () => openCards(member.role === 'Admin'),
+    dresseur: () => openTrainer(member.role === 'Admin')
+};
 const opened = new Set();
 function showTab() {
     const links = [...node('tabs').children];
-    const wanted = location.hash.slice(1);
+    // The part after « / » belongs to the tab: /#dresseur/<uuid>.
+    const wanted = location.hash.slice(1).split('/')[0];
     const current = links.some(link => link.dataset.tab === wanted) ? wanted : links[0].dataset.tab;
     for (const link of links) {
         if (link.dataset.tab === current) link.setAttribute('aria-current', 'page');
