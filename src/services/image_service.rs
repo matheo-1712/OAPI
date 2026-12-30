@@ -45,7 +45,7 @@ struct Rect {
 }
 
 /// Helper to parse hex color strings like "#2ecc71"
-fn parse_hex_color(hex: &str) -> Rgba<u8> {
+pub(super) fn parse_hex_color(hex: &str) -> Rgba<u8> {
     let hex = hex.trim_start_matches('#');
     if hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         let r = u8::from_str_radix(&hex[0..2], 16).unwrap_or(88);

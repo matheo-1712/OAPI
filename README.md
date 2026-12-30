@@ -121,6 +121,7 @@ Defined in `.env`, see [.env.example](.env.example). Never commit `.env`.
 | :--- | :--- |
 | `/` | Home page: example cards for visitors, Discord profile with tabs for signed-in members. |
 | `/#cartes` | Profile tab for card generation (`/tools.html` redirects here). |
+| `/#dresseur` | Profile tab composing the Cobblemon trainer card: Pokémon, statistics and colour. |
 | `/explorer.html` | Route catalogue built from the OpenAPI specification. |
 | `/monitoring.html` | Monitoring dashboard, refreshed every 30 seconds. |
 | `/swagger-ui` | Swagger UI. The specification is at `/api-docs/openapi.json`. |

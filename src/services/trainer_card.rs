@@ -1,13 +1,13 @@
 //! Cobblemon trainer card: identity and progress, the player's skin in 3D, the party.
 
 use super::image_service::{
-    FONT, card, draw_text_centered_rgba, draw_text_rgba, mark_current, persist_in_background,
-    text_width, valid_uuid,
+    FONT, card, draw_text_centered_rgba, draw_text_rgba, mark_current, parse_hex_color,
+    persist_in_background, text_width, valid_uuid,
 };
 use crate::models::ImageResponse;
-use crate::models::cobblemon::{PartyPokemon, Trainer};
-use crate::services::skin_render::render_body;
-use crate::utils::{formatters, image_assets::download, paths};
+use crate::models::cobblemon::{StoredPokemon, Trainer, TrainerCardChoice, TrainerColor};
+use crate::services::skin_render::{encode_png, render_body};
+use crate::utils::{image_assets::download, paths};
 use image::{Rgba, RgbaImage, imageops};
 use rusttype::Scale;
 use sha2::{Digest, Sha256};
@@ -19,20 +19,78 @@ const HEIGHT: u32 = 650;
 /// Showdown hosts one sprite per species and form, in the style of the DS games.
 const SPRITES_URL: &str = "https://play.pokemonshowdown.com/sprites";
 const SPRITE_SIZE: u32 = 96;
-const PARTY_SIZE: usize = 6;
+/// Size of the player on the card.
+const BODY_SIZE: (u32, u32) = (278, 312);
+pub const PARTY_SIZE: usize = 6;
+/// Lines available next to the player.
+pub const MAX_STATS: usize = 5;
+/// Choice of the player, next to their cards (never served, and ignored by the cleanup).
+const CHOICE_FILE: &str = "choice.json";
 
 // Colours of Mateloutre and Moustillon, as in public/theme.css.
-const BACKGROUND: Rgba<u8> = Rgba([52, 80, 122, 255]);
-const SLOT: Rgba<u8> = Rgba([38, 52, 74, 255]);
 const PAPER: Rgba<u8> = Rgba([250, 248, 245, 255]);
 const LINE: Rgba<u8> = Rgba([214, 217, 221, 255]);
 const INK: Rgba<u8> = Rgba([38, 52, 74, 255]);
 const MUTED: Rgba<u8> = Rgba([84, 100, 125, 255]);
-const SKY: Rgba<u8> = Rgba([138, 205, 216, 255]);
-const SKY_MARK: Rgba<u8> = Rgba([158, 217, 226, 255]);
 const SHELL: Rgba<u8> = Rgba([248, 230, 167, 255]);
 const LIGHT: Rgba<u8> = Rgba([250, 251, 253, 255]);
 const LIGHT_MUTED: Rgba<u8> = Rgba([188, 198, 214, 255]);
+
+/// Card colours on offer: key, name, background, party places, player panel and its Poké Ball.
+/// The first one is the default.
+const COLORS: [[&str; 6]; 5] = [
+    [
+        "mateloutre",
+        "Mateloutre",
+        "#34507a",
+        "#26344a",
+        "#8acdd8",
+        "#9ed9e2",
+    ],
+    [
+        "moustillon",
+        "Moustillon",
+        "#28636f",
+        "#1c4851",
+        "#f8e6a7",
+        "#fbefc7",
+    ],
+    ["nuit", "Nuit", "#232425", "#38393b", "#8a96a8", "#9da8b8"],
+    ["rubis", "Rubis", "#8f2f2a", "#64201d", "#f3c9b4", "#f8dccf"],
+    [
+        "emeraude",
+        "Émeraude",
+        "#1f6349",
+        "#154633",
+        "#a9dbbf",
+        "#c0e6d0",
+    ],
+];
+
+pub fn colors() -> Vec<TrainerColor> {
+    COLORS
+        .iter()
+        .map(|color| {
+            let [key, label, background, slot, panel, mark] = color.map(str::to_owned);
+            TrainerColor {
+                key,
+                label,
+                background,
+                slot,
+                panel,
+                mark,
+            }
+        })
+        .collect()
+}
+
+pub fn is_color(key: &str) -> bool {
+    COLORS.iter().any(|color| color[0] == key)
+}
+
+pub fn default_color() -> String {
+    COLORS[0][0].to_owned()
+}
 
 /// Fills the pixels for which `inside` holds, with smooth edges.
 fn fill_shape(
@@ -120,7 +178,7 @@ fn sprite_id(name: &str) -> String {
 }
 
 /// Sprite addresses to try: the exact form first, then the species.
-fn sprite_urls(pokemon: &PartyPokemon) -> Vec<String> {
+pub fn sprite_urls(pokemon: &StoredPokemon) -> Vec<String> {
     let species = sprite_id(&pokemon.species);
     if species.is_empty() {
         return Vec::new();
@@ -139,7 +197,7 @@ fn sprite_urls(pokemon: &PartyPokemon) -> Vec<String> {
     urls
 }
 
-async fn sprite(pokemon: PartyPokemon) -> Option<RgbaImage> {
+async fn sprite(pokemon: StoredPokemon) -> Option<RgbaImage> {
     for url in sprite_urls(&pokemon) {
         if let Some(sprite) = download(&url).await {
             return Some(sprite.to_rgba8());
@@ -160,16 +218,20 @@ async fn skin(trainer: &Trainer) -> Option<RgbaImage> {
 }
 
 /// Five-digit trainer number, always the same for a player.
-fn trainer_number(uuid: &str) -> String {
+pub fn trainer_number(uuid: &str) -> String {
     let number = u16::from_str_radix(uuid.get(..4).unwrap_or_default(), 16).unwrap_or_default();
     format!("{number:05}")
 }
 
-fn display_name(pokemon: &PartyPokemon) -> String {
+pub fn display_name(pokemon: &StoredPokemon) -> String {
     let nickname = pokemon.nickname.trim();
     if !nickname.is_empty() {
         return nickname.to_owned();
     }
+    species_name(pokemon)
+}
+
+pub fn species_name(pokemon: &StoredPokemon) -> String {
     let species = pokemon.species.rsplit(':').next().unwrap_or_default();
     let mut letters = species.chars();
     letters
@@ -192,9 +254,65 @@ fn fit(text: &str, scale: Scale, width: i32) -> String {
 
 fn file_name(trainer: &Trainer, complete: bool) -> Result<String, String> {
     // Version the drawing, so a new design replaces the cards already generated.
-    let data = serde_json::to_vec(&("trainer-card-v1", trainer, complete))
+    let data = serde_json::to_vec(&("trainer-card-v2", trainer, complete))
         .map_err(|e| format!("Unable to hash trainer: {e}"))?;
     Ok(format!("{:x}.png", Sha256::digest(data)))
+}
+
+fn choice_path(uuid: &str) -> Option<std::path::PathBuf> {
+    // The UUID becomes a path segment.
+    valid_uuid(uuid).then(|| {
+        Path::new(paths::TRAINER_CARD_DIR)
+            .join(uuid)
+            .join(CHOICE_FILE)
+    })
+}
+
+/// Last choice of the player, or the default one.
+pub async fn read_choice(uuid: &str) -> TrainerCardChoice {
+    let Some(path) = choice_path(uuid) else {
+        return TrainerCardChoice::default();
+    };
+    match tokio::fs::read(path).await {
+        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+            tracing::warn!("Unreadable trainer card choice: {error}");
+            TrainerCardChoice::default()
+        }),
+        Err(_) => TrainerCardChoice::default(),
+    }
+}
+
+/// Keeps the choice for the next cards. The directory exists once a card was generated.
+pub async fn save_choice(uuid: &str, choice: &TrainerCardChoice) -> Result<(), String> {
+    let path = choice_path(uuid).ok_or("Invalid player UUID")?;
+    let data = serde_json::to_vec(choice).map_err(|e| format!("Unable to save choice: {e}"))?;
+    let nonce = oauth2::CsrfToken::new_random();
+    let temporary = path.with_extension(format!("{}.tmp", nonce.secret()));
+    let saved = async {
+        tokio::fs::write(&temporary, data).await?;
+        tokio::fs::rename(&temporary, &path).await
+    };
+    saved
+        .await
+        .map_err(|e| format!("Unable to save choice: {e}"))
+}
+
+/// Render of the player for the composition page.
+pub async fn skin_data_url(trainer: &Trainer) -> Option<String> {
+    use base64::Engine;
+    let texture = skin(trainer).await?;
+    let png = tokio::task::spawn_blocking(move || {
+        let (width, height) = BODY_SIZE;
+        encode_png(&render_body(&texture, width, height)?)
+    })
+    .await;
+    match png {
+        Ok(Ok(png)) => {
+            let data = base64::engine::general_purpose::STANDARD.encode(png);
+            Some(format!("data:image/png;base64,{data}"))
+        }
+        _ => None,
+    }
 }
 
 /// Service for generating a Cobblemon trainer card.
@@ -225,7 +343,10 @@ pub async fn generate_trainer_card(trainer: Trainer) -> Result<ImageResponse, St
     let sprites: Vec<_> = trainer
         .party
         .iter()
-        .map(|pokemon| tokio::spawn(sprite(pokemon.clone())))
+        .map(|place| {
+            let place = place.clone();
+            tokio::spawn(async move { sprite(place?).await })
+        })
         .collect();
     let skin = skin(&trainer).await;
     let mut images = Vec::new();
@@ -233,7 +354,11 @@ pub async fn generate_trainer_card(trainer: Trainer) -> Result<ImageResponse, St
         images.push(sprite.await.ok().flatten());
     }
     // An incomplete card gets another name: the next request tries the images again.
-    let complete = skin.is_some() && images.iter().all(Option::is_some);
+    let complete = skin.is_some()
+        && images
+            .iter()
+            .zip(&trainer.party)
+            .all(|(image, place)| image.is_some() || place.is_none());
     let name = file_name(&trainer, complete)?;
     let drawn = trainer.clone();
     let img = tokio::task::spawn_blocking(move || draw(&drawn, skin.as_ref(), &images))
@@ -246,7 +371,12 @@ pub async fn generate_trainer_card(trainer: Trainer) -> Result<ImageResponse, St
 fn draw(trainer: &Trainer, skin: Option<&RgbaImage>, sprites: &[Option<RgbaImage>]) -> RgbaImage {
     let font = &*FONT;
     let size = Scale::uniform;
-    let mut img = RgbaImage::from_pixel(WIDTH, HEIGHT, BACKGROUND);
+    let palette = COLORS
+        .iter()
+        .find(|color| color[0] == trainer.color)
+        .unwrap_or(&COLORS[0]);
+    let [background, slot_color, panel, mark] = [2, 3, 4, 5].map(|i| parse_hex_color(palette[i]));
+    let mut img = RgbaImage::from_pixel(WIDTH, HEIGHT, background);
 
     // --- HEADER ---
     fill_ball(&mut img, 32, 22, 38, LIGHT);
@@ -269,44 +399,22 @@ fn draw(trainer: &Trainer, skin: Option<&RgbaImage>, sprites: &[Option<RgbaImage
     draw_text_rgba(&mut img, font, "NOM", left, 104, size(17.0), MUTED);
     let name = fit(&trainer.name, size(46.0), right - left);
     draw_text_rgba(&mut img, font, &name, left, 122, size(46.0), INK);
-    let stats = &trainer.stats;
-    let number = formatters::format_number;
-    let shiny = match stats.shiny_captures {
-        0 => String::new(),
-        count => format!(", dont {} shiny", number(count)),
-    };
-    let rows = [
-        (
-            "Pokédex",
-            format!(
-                "{} capturés, {} vus",
-                number(stats.pokedex_caught),
-                number(stats.pokedex_seen)
-            ),
-        ),
-        ("Captures", format!("{}{shiny}", number(stats.captures))),
-        ("Combats gagnés", number(stats.battles_won)),
-        (
-            "Temps de jeu",
-            formatters::format_minecraft_playtime(trainer.playtime_seconds),
-        ),
-        ("Monde", trainer.world.clone()),
-    ];
-    for (index, (label, value)) in rows.iter().enumerate() {
+    for (index, stat) in trainer.stats.iter().take(MAX_STATS).enumerate() {
         let y = 182 + index as i32 * 52;
         for x in left..right {
             img.put_pixel(x as u32, y as u32, LINE);
         }
-        draw_text_rgba(&mut img, font, label, left, y + 15, size(22.0), MUTED);
-        let value = fit(value, size(26.0), right - left - 190);
+        draw_text_rgba(&mut img, font, &stat.label, left, y + 15, size(22.0), MUTED);
+        let label_width = text_width(font, &stat.label, size(22.0));
+        let value = fit(&stat.value, size(26.0), right - left - label_width - 30);
         let value_x = right - text_width(font, &value, size(26.0));
         draw_text_rgba(&mut img, font, &value, value_x, y + 12, size(26.0), INK);
     }
 
     // --- PLAYER ---
-    fill_rounded(&mut img, (756, 96, 298, 340), 10.0, SKY);
-    fill_ball(&mut img, 785, 146, 240, SKY_MARK);
-    match skin.map(|texture| render_body(texture, 278, 312)) {
+    fill_rounded(&mut img, (756, 96, 298, 340), 10.0, panel);
+    fill_ball(&mut img, 785, 146, 240, mark);
+    match skin.map(|texture| render_body(texture, BODY_SIZE.0, BODY_SIZE.1)) {
         Some(Ok(body)) => imageops::overlay(&mut img, &body, 766, 110),
         Some(Err(error)) => tracing::warn!("Unable to render a player skin: {error}"),
         None => tracing::warn!("Player skin unavailable for a trainer card"),
@@ -316,17 +424,12 @@ fn draw(trainer: &Trainer, skin: Option<&RgbaImage>, sprites: &[Option<RgbaImage
     for slot in 0..PARTY_SIZE {
         let x = 30 + slot as u32 * 175;
         let center = x as i32 + 82;
-        fill_rounded(&mut img, (x, 470, 165, 154), 10.0, SLOT);
-        let member = trainer
-            .party
-            .iter()
-            .position(|pokemon| pokemon.slot == slot as i64 + 1);
-        let Some(index) = member else {
-            fill_ball(&mut img, x + 58, 522, 50, BACKGROUND);
+        fill_rounded(&mut img, (x, 470, 165, 154), 10.0, slot_color);
+        let Some(pokemon) = trainer.party.get(slot).and_then(Option::as_ref) else {
+            fill_ball(&mut img, x + 58, 522, 50, background);
             continue;
         };
-        let pokemon = &trainer.party[index];
-        if let Some(sprite) = sprites.get(index).and_then(Option::as_ref) {
+        if let Some(sprite) = sprites.get(slot).and_then(Option::as_ref) {
             let sprite = if sprite.dimensions() == (SPRITE_SIZE, SPRITE_SIZE) {
                 sprite.clone()
             } else {
@@ -358,8 +461,8 @@ fn draw(trainer: &Trainer, skin: Option<&RgbaImage>, sprites: &[Option<RgbaImage
 mod tests {
     use super::*;
 
-    fn pokemon(species: &str, form: &str, shiny: bool) -> PartyPokemon {
-        PartyPokemon {
+    fn pokemon(species: &str, form: &str, shiny: bool) -> StoredPokemon {
+        StoredPokemon {
             slot: 1,
             species: species.into(),
             form: form.into(),
@@ -374,42 +477,45 @@ mod tests {
     #[ignore = "writes public/examples and downloads a default skin and six sprites"]
     async fn regenerate_trainer_example() {
         crate::config::init();
-        let member =
-            |slot, species: &str, nickname: &str, level, gender: &str, is_shiny| PartyPokemon {
-                slot,
+        let member = |species: &str, nickname: &str, level, gender: &str, is_shiny| {
+            Some(StoredPokemon {
                 species: species.into(),
                 nickname: nickname.into(),
                 level,
                 gender: gender.into(),
                 is_shiny,
                 ..Default::default()
-            };
+            })
+        };
         let trainer = Trainer {
             // MHF_Steve, Mojang's reserved profile for the default skin.
             uuid: "c06f89064c8a49119c29ea1dbd1aab82".into(),
             name: "Loutre".into(),
-            world: "Monde des loutres".into(),
-            playtime_seconds: 160_000,
-            stats: crate::models::cobblemon::CobblemonStats {
-                captures: 214,
-                shiny_captures: 3,
-                battles_won: 327,
-                pokedex_caught: 182,
-                pokedex_seen: 260,
-                ..Default::default()
-            },
+            stats: [
+                ("Pokédex", "182 capturés, 260 vus"),
+                ("Captures", "214, dont 3 shiny"),
+                ("Combats gagnés", "327"),
+                ("Temps de jeu", "44h 26min"),
+                ("Monde", "Monde des loutres"),
+            ]
+            .map(|(label, value)| crate::models::cobblemon::TrainerStat {
+                key: String::new(),
+                label: label.into(),
+                value: value.into(),
+            })
+            .to_vec(),
             party: vec![
-                member(1, "samurott", "", 62, "MALE", false),
-                member(2, "floatzel", "Bouée", 58, "FEMALE", false),
-                member(3, "bibarel", "", 47, "MALE", true),
-                member(4, "luxray", "", 55, "FEMALE", false),
-                member(5, "togekiss", "Nuage", 51, "FEMALE", false),
+                member("samurott", "", 62, "MALE", false),
+                member("floatzel", "Bouée", 58, "FEMALE", false),
+                member("bibarel", "", 47, "MALE", true),
+                member("luxray", "", 55, "FEMALE", false),
+                member("togekiss", "Nuage", 51, "FEMALE", false),
             ],
             ..Default::default()
         };
         let skin = skin(&trainer).await;
         let mut sprites = Vec::new();
-        for pokemon in &trainer.party {
+        for pokemon in trainer.party.iter().flatten() {
             sprites.push(sprite(pokemon.clone()).await);
         }
         assert!(skin.is_some() && sprites.iter().all(Option::is_some));
@@ -454,13 +560,43 @@ mod tests {
     }
 
     #[test]
+    fn every_colour_is_valid() {
+        assert!(is_color(&default_color()));
+        for color in colors() {
+            for hex in [color.background, color.slot, color.panel, color.mark] {
+                assert!(hex.len() == 7 && hex.starts_with('#'));
+                assert!(u32::from_str_radix(&hex[1..], 16).is_ok(), "{hex}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_saved_choice_is_read_again() {
+        let uuid = format!("{:032x}", rand::random::<u128>());
+        assert_eq!(read_choice(&uuid).await, TrainerCardChoice::default());
+        let choice = TrainerCardChoice {
+            party: Some(vec![None, Some("a".into())]),
+            color: Some("nuit".into()),
+            ..Default::default()
+        };
+        assert!(save_choice("../x", &choice).await.is_err());
+        let directory = Path::new(paths::TRAINER_CARD_DIR).join(&uuid);
+        std::fs::create_dir_all(&directory).unwrap();
+        save_choice(&uuid, &choice).await.unwrap();
+        save_choice(&uuid, &choice).await.unwrap();
+        assert_eq!(read_choice(&uuid).await, choice);
+        assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn a_card_is_drawn_without_any_image_and_with_an_empty_party() {
         let trainer = Trainer {
             uuid: "1".repeat(32),
-            party: vec![pokemon("cobblemon:luxray", "", true)],
+            party: vec![None, Some(pokemon("cobblemon:luxray", "", true))],
             ..Default::default()
         };
-        let card = draw(&trainer, None, &[None]);
+        let card = draw(&trainer, None, &[None, None]);
         assert_eq!(card.dimensions(), (WIDTH, HEIGHT));
         assert_ne!(
             file_name(&trainer, true).unwrap(),

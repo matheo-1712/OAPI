@@ -87,6 +87,7 @@ function showAccounts(kind, isAdmin, failed) {
     const showAccount = () => {
         showManual();
         status.textContent = '';
+        if (kind === 'trainer') byId('trainer-compose').href = '#dresseur' + (select.value ? '/' + encodeURIComponent(select.value) : '');
         showCard(kind, accounts.find(account => account.uuid === select.value)?.[field]);
     };
     select.addEventListener('change', showAccount);
@@ -98,6 +99,13 @@ function showAccounts(kind, isAdmin, failed) {
         byId(kind + '-generate').hidden = true;
     }
 }
+// Called by the « Carte de dresseur » tab, so both tabs show the same card.
+function updateTrainerCard(uuid, card) {
+    const account = accounts.find(account => account.uuid === uuid);
+    if (!account) return;
+    account.trainer_card = card;
+    if (byId('trainer-account').value === uuid) showCard('trainer', card);
+}
 async function generate(kind, operation, params = {}) {
     const button = byId(kind + '-generate');
     const status = byId(kind + '-status');
@@ -107,6 +115,7 @@ async function generate(kind, operation, params = {}) {
         const card = await OAPI.request(await OAPI.route(operation, params), 'POST');
         const account = accounts.find(account => account.uuid === params.uuid);
         if (account) account[accountCards[kind].field] = card;
+        if (kind === 'trainer') globalThis.updateLastTrainerCard?.(params.uuid, card);
         status.textContent = 'Votre carte est à jour.';
         // Another account may have been selected while this one was being generated.
         if (kind === 'discord' || !account || byId(kind + '-account').value === account.uuid) showCard(kind, card);

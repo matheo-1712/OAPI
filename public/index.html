@@ -9,6 +9,7 @@
     <script src="/theme.js"></script>
 </head>
 <body>
+    <svg class="symbols" aria-hidden="true"><symbol id="ball" viewBox="0 0 22 22"><g fill="none" stroke="currentColor"><circle cx="11" cy="11" r="10" stroke-width="2"/><circle cx="11" cy="11" r="2.7" stroke-width="1.3"/><path d="M1 11h6.7M14.3 11H21" stroke-width="2"/></g></symbol></svg>
     <a class="skip" href="#main">Aller au contenu</a>
     <header class="topbar">
         <a class="brand" href="/" aria-current="page">Otter API</a>
@@ -39,6 +40,7 @@
             <nav id="tabs" class="tabs member" aria-label="Mon profil">
                 <a href="#activite" data-tab="activite" aria-current="page">Activité</a>
                 <a href="#cartes" data-tab="cartes">Mes cartes</a>
+                <a href="#dresseur" data-tab="dresseur">Carte de dresseur</a>
             </nav>
             <div class="member tab-panel" data-tab="activite">
                 <div class="session">
@@ -123,8 +125,58 @@
                             <div id="trainer-choice" hidden><label for="trainer-account">Compte Minecraft</label><select id="trainer-account"></select></div>
                             <div id="trainer-manual" hidden><label for="trainer-uuid">UUID du joueur</label><input id="trainer-uuid" autocomplete="off" spellcheck="false" placeholder="12345678-1234-1234-1234-1234567890ab"></div>
                             <button id="trainer-generate" type="submit">Générer ma carte</button>
+                            <a id="trainer-compose" class="button secondary" href="#dresseur">Choisir les Pokémon et les stats</a>
                         </form>
                     </section>
+                </div>
+            </div>
+            <div class="member tab-panel" data-tab="dresseur" hidden>
+                <div id="account-choice" class="account-choice" hidden><label for="account">Compte Minecraft</label><select id="account"></select></div>
+                <p id="page-status" role="status"></p>
+                <div id="editor" class="composer" hidden>
+                    <section class="composer-preview" aria-labelledby="preview-title">
+                        <h2 id="preview-title">Aperçu</h2>
+                        <div id="trainer" class="trainer">
+                            <div class="trainer-body">
+                                <div class="trainer-head"><svg aria-hidden="true"><use href="#ball"/></svg><span>CARTE DE DRESSEUR</span><span id="trainer-number"></span></div>
+                                <div class="trainer-paper">
+                                    <div class="trainer-info"><span>NOM</span><strong id="trainer-name"></strong><dl id="trainer-stats"></dl></div>
+                                    <div class="trainer-player"><svg aria-hidden="true"><use href="#ball"/></svg><img id="trainer-skin" alt="" hidden></div>
+                                </div>
+                                <div id="trainer-party" class="trainer-party"></div>
+                            </div>
+                        </div>
+                        <p class="note">Cliquez sur un Pokémon de l’aperçu pour libérer sa place.</p>
+                        <div class="actions">
+                            <button id="save" type="button">Créer ma carte</button>
+                            <button id="game-party" class="secondary" type="button">Reprendre mon équipe en jeu</button>
+                        </div>
+                        <p id="save-status" class="note" role="status" aria-live="polite"></p>
+                        <p id="last-card" class="last-card" hidden><span id="last-date"></span> <a id="download" download="carte-dresseur.png">Télécharger</a> <a id="open" target="_blank">Ouvrir en grand</a></p>
+                    </section>
+                    <div class="composer-options">
+                        <section class="card" aria-labelledby="pokemon-title">
+                            <h2 id="pokemon-title">Pokémon</h2>
+                            <p id="pokemon-status" role="status" aria-live="polite"></p>
+                            <label for="search">Rechercher</label>
+                            <input id="search" type="search" autocomplete="off" placeholder="Surnom ou espèce (en anglais)">
+                            <div class="picker-filters">
+                                <div><label for="show">Afficher</label><select id="show"><option value="all">Tous</option><option value="party">Équipe en jeu</option><option value="shiny">Shiny</option></select></div>
+                                <div><label for="sort">Trier par</label><select id="sort"><option value="box">Boîte</option><option value="level">Niveau</option><option value="name">Nom</option></select></div>
+                            </div>
+                            <div id="pokemon" class="picker"></div>
+                            <p id="no-pokemon" hidden>Aucun Pokémon ne correspond.</p>
+                        </section>
+                        <section class="card" aria-labelledby="stats-title">
+                            <h2 id="stats-title">Stats</h2>
+                            <p id="stats-help"></p>
+                            <div id="stats" class="stat-choices"></div>
+                        </section>
+                        <section class="card" aria-labelledby="color-title">
+                            <h2 id="color-title">Couleur</h2>
+                            <div id="colors" class="color-choices" role="radiogroup" aria-labelledby="color-title"></div>
+                        </section>
+                    </div>
                 </div>
             </div>
             <div class="session guest">
@@ -153,7 +205,7 @@
                             <img src="/examples/trainer.png" width="1100" height="650" alt="Exemple de carte de dresseur Cobblemon, avec des données fictives">
                             <figcaption>Exemple. Pokédex, captures, combats, skin en 3D et équipe Cobblemon.</figcaption>
                         </figure>
-                        <a class="button" href="/api/auth/login?return_to=/%23cartes">Créer ma carte de dresseur</a>
+                        <a class="button" href="/api/auth/login?return_to=/%23dresseur">Créer ma carte de dresseur</a>
                     </div>
                 </div>
             </section>
@@ -187,6 +239,7 @@
     <script src="/session.js" defer></script>
     <script src="/api-client.js" defer></script>
     <script src="/tools.js" defer></script>
+    <script src="/dresseur.js" defer></script>
     <script src="/home.js" defer></script>
 </body>
 </html>

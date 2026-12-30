@@ -40,6 +40,7 @@ pub fn static_routes() -> Router {
         .route_service("/explorer.js", ServeFile::new("public/explorer.js"))
         .route_service("/tools.js", ServeFile::new("public/tools.js"))
         .route_service("/home.js", ServeFile::new("public/home.js"))
+        .route_service("/dresseur.js", ServeFile::new("public/dresseur.js"))
         .route_service("/explorer.html", ServeFile::new("public/explorer.html"))
         // Former cards page, now a tab of the home page.
         .route(
@@ -134,7 +135,9 @@ pub fn api_routes() -> Router {
         )
         .route(
             "/minecraft/trainer-card/:uuid",
-            post(minecraft_handler::create_trainer_card),
+            get(minecraft_handler::trainer_card_options)
+                .post(minecraft_handler::create_trainer_card)
+                .layer(DefaultBodyLimit::max(4096)),
         )
         .route(
             "/minecraft/accounts/me",
@@ -331,6 +334,7 @@ mod tests {
             "/session.js",
             "/api-client.js",
             "/home.js",
+            "/dresseur.js",
             "/tools.js",
             "/examples/discord.png",
             "/examples/minecraft.png",
