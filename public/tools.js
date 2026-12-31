@@ -31,7 +31,7 @@ function showCard(kind, card) {
     const image = document.createElement('img');
     image.alt = cardNames[kind];
     // The retrospective is shorter without some of its rows: the real size applies once loaded.
-    [image.width, image.height] = kind === 'retrospective' ? [1680, 1538] : [1100, 650];
+    [image.width, image.height] = kind === 'retrospective' ? [1680, 1746] : [1100, 650];
     image.addEventListener('error', () => { byId(kind + '-status').textContent = 'L’aperçu de la carte est indisponible. Essayez de l’actualiser.'; });
     image.src = url;
     const date = document.createElement('p');

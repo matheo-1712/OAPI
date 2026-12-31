@@ -92,6 +92,9 @@ pub struct YearActivity {
     pub records_since: String,
     pub favorite_text_channel: Option<ChannelTotal>,
     pub favorite_voice_channel: Option<ChannelTotal>,
+    /// Every channel with some activity, the busiest first. Kept out of the API.
+    #[serde(skip)]
+    pub channels: Vec<ChannelTotal>,
     pub top_voice_companion: Option<VoiceCompanion>,
     /// Up to four members, the most regularly met in voice first.
     pub voice_companions: Vec<VoiceCompanion>,

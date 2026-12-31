@@ -195,6 +195,7 @@ pub fn aggregate_year(stats: &[DiscordStats], year: i32) -> Result<YearActivity,
         records_since: activity.records_since,
         favorite_text_channel: activity.favorite_text_channel,
         favorite_voice_channel: activity.favorite_voice_channel,
+        channels: busiest_channels(&rows)?,
         top_voice_companion: activity.top_voice_companion,
         voice_companions,
         channel_counters_complete: activity.channel_counters_complete,
@@ -250,15 +251,93 @@ fn ranked(companions: Companions<'_>) -> Vec<VoiceCompanion> {
     ranked
 }
 
+/// Totals of each channel by ID; `complete` is false when some counters are missing.
+struct ChannelTotals {
+    text: BTreeMap<String, ChannelTotal>,
+    voice: BTreeMap<String, ChannelTotal>,
+    complete: bool,
+}
+
+fn channel_totals(stats: &[DiscordStats]) -> Result<ChannelTotals, String> {
+    let mut text: BTreeMap<String, ChannelTotal> = BTreeMap::new();
+    let mut voice: BTreeMap<String, ChannelTotal> = BTreeMap::new();
+    let mut complete = true;
+    for stat in stats {
+        if stat.id == "dummy" || business_date(&stat.date_stats) == Some(MIGRATION_DATE) {
+            continue;
+        }
+        let hours: f64 = stat.vocal_time.parse().map_err(|_| "Invalid vocal time")?;
+        for ch in stat.text_channels.iter().flatten() {
+            let entry = channel_entry(&mut text, ch);
+            match ch.nb_message {
+                Some(n) if n >= 0 => {
+                    entry.message_count = entry
+                        .message_count
+                        .checked_add(n)
+                        .ok_or("Channel overflow")?
+                }
+                None => complete = false,
+                _ => return Err("Invalid channel messages".into()),
+            }
+        }
+        // The bot's per-channel voice counters undercount sessions, while the row's own
+        // vocal_time is reliable: share it among the row's channels, all of it to a single
+        // channel, otherwise pro rata of their counters (equal shares without usable ones).
+        if let Some(channels) = stat.voice_channels.as_deref().filter(|c| !c.is_empty()) {
+            let mut weights = Vec::with_capacity(channels.len());
+            for ch in channels {
+                match ch.vocal_time {
+                    Some(h) if h.is_finite() && h >= 0.0 => weights.push(Some(h)),
+                    None => weights.push(None),
+                    _ => return Err("Invalid channel vocal time".into()),
+                }
+            }
+            let known: f64 = weights.iter().flatten().sum();
+            let pro_rata = weights.iter().all(Option::is_some) && known > 0.0;
+            if channels.len() > 1 && !pro_rata {
+                complete = false;
+            }
+            for (ch, weight) in channels.iter().zip(weights) {
+                let share = match weight {
+                    Some(weight) if pro_rata => weight / known,
+                    _ => 1.0 / channels.len() as f64,
+                };
+                channel_entry(&mut voice, ch).vocal_hours += hours * share;
+            }
+        }
+    }
+    Ok(ChannelTotals {
+        text,
+        voice,
+        complete,
+    })
+}
+
+/// Channels with some activity, messages and voice time together, the busiest first.
+fn busiest_channels(stats: &[DiscordStats]) -> Result<Vec<ChannelTotal>, String> {
+    let ChannelTotals {
+        text, mut voice, ..
+    } = channel_totals(stats)?;
+    for (id, channel) in text {
+        // A voice channel has its own chat.
+        voice
+            .entry(id)
+            .and_modify(|known| known.message_count = channel.message_count)
+            .or_insert(channel);
+    }
+    let of_channel = |channel: &ChannelTotal| weight(channel.message_count, channel.vocal_hours);
+    let mut channels: Vec<_> = voice.into_values().collect();
+    channels.retain(|channel| of_channel(channel) > 0.0);
+    channels.sort_by(|a, b| of_channel(b).total_cmp(&of_channel(a)));
+    Ok(channels)
+}
+
 fn aggregate_rows(
     stats: &[DiscordStats],
     mentions: &[(String, DiscordVoiceConnection)],
     max_day_hours: f64,
 ) -> Result<DiscordActivity, String> {
     let mut days: BTreeMap<String, ActivityDay> = BTreeMap::new();
-    let mut text: BTreeMap<String, ChannelTotal> = BTreeMap::new();
-    let mut voice: BTreeMap<String, ChannelTotal> = BTreeMap::new();
-    let mut complete = true;
     let mut companions = companions(stats);
     let mut total_messages = 0i64;
     let mut total_vocal_hours = 0.0;
@@ -300,45 +379,12 @@ fn aggregate_rows(
                 .ok_or("Message overflow")?;
             undated_vocal_hours += hours;
         }
-        for ch in stat.text_channels.iter().flatten() {
-            let entry = channel_entry(&mut text, ch);
-            match ch.nb_message {
-                Some(n) if n >= 0 => {
-                    entry.message_count = entry
-                        .message_count
-                        .checked_add(n)
-                        .ok_or("Channel overflow")?
-                }
-                None => complete = false,
-                _ => return Err("Invalid channel messages".into()),
-            }
-        }
-        // The bot's per-channel voice counters undercount sessions, while the row's own
-        // vocal_time is reliable: share it among the row's channels, all of it to a single
-        // channel, otherwise pro rata of their counters (equal shares without usable ones).
-        if let Some(channels) = stat.voice_channels.as_deref().filter(|c| !c.is_empty()) {
-            let mut weights = Vec::with_capacity(channels.len());
-            for ch in channels {
-                match ch.vocal_time {
-                    Some(h) if h.is_finite() && h >= 0.0 => weights.push(Some(h)),
-                    None => weights.push(None),
-                    _ => return Err("Invalid channel vocal time".into()),
-                }
-            }
-            let known: f64 = weights.iter().flatten().sum();
-            let pro_rata = weights.iter().all(Option::is_some) && known > 0.0;
-            if channels.len() > 1 && !pro_rata {
-                complete = false;
-            }
-            for (ch, weight) in channels.iter().zip(weights) {
-                let share = match weight {
-                    Some(weight) if pro_rata => weight / known,
-                    _ => 1.0 / channels.len() as f64,
-                };
-                channel_entry(&mut voice, ch).vocal_hours += hours * share;
-            }
-        }
     }
+    let ChannelTotals {
+        text,
+        voice,
+        complete,
+    } = channel_totals(stats)?;
     let daily: Vec<_> = days.into_values().collect();
     if !total_vocal_hours.is_finite() || voice.values().any(|c| !c.vocal_hours.is_finite()) {
         return Err("Vocal overflow".into());
@@ -472,6 +518,33 @@ mod tests {
         let empty = aggregate_year(&rows, 2024).unwrap();
         assert_eq!((empty.total_messages, empty.active_days), (0, 0));
         assert!(empty.daily.is_empty() && empty.record_messages_day.is_none());
+    }
+
+    #[test]
+    fn channels_are_ranked_by_messages_and_voice_time_together() {
+        let text =
+            |id: &str, count: i64| serde_json::json!([{"id":id,"name":id,"nb_message":count}]);
+        let voice = |id: &str| serde_json::json!([{"id":id,"name":id,"vocal_time":1.0}]);
+        let rows = [
+            // Another year.
+            row("2025-06-01", 900, 9.0, text("old", 900), voice("old")),
+            row("2026-06-01", 100, 2.0, text("chat", 100), voice("lounge")),
+            // Written in the chat of the voice channel.
+            row("2026-06-02", 80, 2.0, text("lounge", 80), voice("lounge")),
+            row(
+                "2026-06-03",
+                0,
+                0.0,
+                text("silent", 0),
+                serde_json::json!([]),
+            ),
+        ];
+        let channels = aggregate_year(&rows, 2026).unwrap().channels;
+        let totals: Vec<_> = channels
+            .iter()
+            .map(|c| (c.name.as_str(), c.message_count, c.vocal_hours))
+            .collect();
+        assert_eq!(totals, [("lounge", 80, 4.0), ("chat", 100, 0.0)]);
     }
 
     #[test]

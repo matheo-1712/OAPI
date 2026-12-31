@@ -11,6 +11,7 @@ use crate::models::retrospective::{
 use crate::models::{ImageResponse, MinecraftStats};
 use crate::services::discord_activity::aggregate_year;
 use crate::services::image_service::valid_uuid;
+use crate::services::minecraft_names::{is_armor, item_name, mob_name};
 use crate::services::mini_games::{guess_year, silhouette_year};
 use crate::services::retrospective_card::{YEAR, generate_retrospective_card};
 use crate::services::trainer_card::PARTY_SIZE;
@@ -233,7 +234,39 @@ async fn minecraft(
         mob_kills: total(|stats| stats.mob_kills),
         deaths: total(|stats| stats.deaths),
         distance_km: (centimetres / 100_000.0).round() as i64,
+        top_mob: most_counted(&worlds, |world| &world.mobs_killed, |_| true)
+            .map(|(id, count)| (mob_name(id), count)),
+        top_crafted: most_counted(
+            &worlds,
+            |world| &world.items_crafted,
+            |id| id != "minecraft:air",
+        )
+        .map(|(id, count)| (item_name(id), count)),
+        top_tool: most_counted(&worlds, |world| &world.items_broken, |id| !is_armor(id))
+            .map(|(id, count)| (item_name(id), count)),
     }))
+}
+
+/// Identifier with the highest count of a `{"minecraft:zombie": 3}` counter, all worlds
+/// together. The first identifier wins a tie.
+fn most_counted(
+    worlds: &[MinecraftStats],
+    counter: fn(&MinecraftStats) -> &serde_json::Value,
+    kept: fn(&str) -> bool,
+) -> Option<(&str, i64)> {
+    let mut counts: BTreeMap<&str, i64> = BTreeMap::new();
+    for (id, count) in worlds
+        .iter()
+        .filter_map(|w| counter(w).as_object())
+        .flatten()
+    {
+        let total = counts.entry(id).or_default();
+        *total = total.saturating_add(count.as_i64().unwrap_or_default());
+    }
+    counts
+        .into_iter()
+        .filter(|(id, count)| *count > 0 && kept(id))
+        .min_by_key(|(_, count)| std::cmp::Reverse(*count))
 }
 
 /// Record of `cobblemon_stats` with its player, whose party is read next.
@@ -583,7 +616,9 @@ mod tests {
             json!({"id":server,"server":server,"account_id":"uuid",
                 "playtime":playtime,"deaths":2,"mob_kills":30,"player_kills":0,"blocks_mined":500,
                 "blocks_placed":400,"total_distance":150_000,"distance_walked":0,
-                "distance_elytra":0,"distance_fligth":0,"items_crafted":null})
+                "distance_elytra":0,"distance_fligth":0,"items_crafted":null,
+                "mobs_killed":{"minecraft:zombie":4,"minecraft:cow":playtime / 14_400},
+                "items_broken":{"minecraft:iron_boots":9,"minecraft:stone_pickaxe":2}})
         };
         respond(
             &mut server,
@@ -614,6 +649,10 @@ mod tests {
         assert_eq!(total.playtime_seconds, 3_660);
         assert_eq!((total.blocks_mined, total.deaths), (1_000, 4));
         assert_eq!(total.distance_km, 3);
+        // 8 zombies in two worlds, more than the 5 cows of a single one.
+        assert_eq!(total.top_mob, Some(("zombie".into(), 8)));
+        assert_eq!(total.top_crafted, None);
+        assert_eq!(total.top_tool, Some(("pioche en pierre".into(), 4)));
         assert!(minecraft(&pb, &[player(None)]).await.unwrap().is_none());
     }
 

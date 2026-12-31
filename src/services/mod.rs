@@ -2,6 +2,7 @@ pub mod adln_device;
 pub mod badge_service;
 pub mod image_cleanup;
 pub mod image_service;
+pub mod minecraft_names;
 pub mod mini_games;
 pub mod mkds_save;
 pub mod mojang;

@@ -131,6 +131,10 @@ pub struct MinecraftTotals {
     pub mob_kills: i64,
     pub deaths: i64,
     pub distance_km: i64,
+    /// French names with their count, `None` when nothing was recorded.
+    pub top_mob: Option<(String, i64)>,
+    pub top_crafted: Option<(String, i64)>,
+    pub top_tool: Option<(String, i64)>,
 }
 
 /// Progress of the linked Minecraft accounts in the Cobblemon worlds of the year.

@@ -41,6 +41,7 @@ const LEFT: u32 = INSIDE - GAP - RIGHT;
 /// Height of the first row, and side of the avatar.
 const FIRST_ROW: u32 = 290;
 const GANG_ROW: u32 = 216;
+/// Row with a single line of tiles.
 const COUNTERS_ROW: u32 = 190;
 const SCREENSHOTS_ROW: u32 = RIGHT;
 /// Lowest card holding the name.
@@ -222,10 +223,12 @@ fn file_name(
     let mut activity = activity.clone();
     activity.fetched_at.clear();
     let data = serde_json::to_vec(&(
-        "retrospective-v29",
+        "retrospective-v31",
         &user.username,
         &user.avatar_url,
-        activity,
+        // Not serialized with the activity.
+        &activity.channels,
+        &activity,
         extras,
         complete,
     ))
@@ -525,18 +528,43 @@ fn keep_dates_together(stats: &mut [Stat]) {
     }
 }
 
+/// Messages and voice time in words, without the one that is missing.
+fn amount(messages: i64, hours: f64) -> String {
+    let messages = (messages > 0).then(|| plural(messages, "message"));
+    let hours = (hours > 0.0).then(|| format!("{} en vocal", duration(hours)));
+    let parts: Vec<_> = [messages, hours].into_iter().flatten().collect();
+    parts.join(" et ")
+}
+
+/// Number of channels, then the three busiest ones.
+fn channel_stats(activity: &YearActivity) -> Vec<Stat> {
+    let channels = &activity.channels;
+    let mut stats = Vec::new();
+    let top = channels.len().min(3);
+    if top < 2 {
+        return stats;
+    }
+    let label = format!("fréquentés, voici ton top\u{a0}{top}");
+    add(
+        &mut stats,
+        true,
+        plural(channels.len() as i64, "salon"),
+        label,
+    );
+    for (rank, channel) in (1..).zip(&channels[..top]) {
+        let detail = amount(channel.message_count, channel.vocal_hours);
+        let label = format!("n°\u{a0}{rank}\u{a0}: {detail}");
+        add(&mut stats, true, printable(&channel.name), label);
+    }
+    stats
+}
+
 /// Moments to remember, messages and voice time together.
 fn iconic_stats(activity: &YearActivity) -> Vec<Stat> {
-    let both = |messages: i64, hours: f64| {
-        let messages = (messages > 0).then(|| plural(messages, "message"));
-        let hours = (hours > 0.0).then(|| format!("{} en vocal", duration(hours)));
-        let parts: Vec<_> = [messages, hours].into_iter().flatten().collect();
-        parts.join(" et ")
-    };
     let moments = highlights(activity);
     let mut stats = Vec::new();
     if let Some(day) = moments.busiest_day {
-        let detail = both(day.message_count, day.vocal_hours);
+        let detail = amount(day.message_count, day.vocal_hours);
         let label = format!("ta journée la plus active\u{a0}: {detail}");
         add(&mut stats, true, day_name(&day.date), label);
     }
@@ -552,7 +580,7 @@ fn iconic_stats(activity: &YearActivity) -> Vec<Stat> {
         add(&mut stats, true, name, label);
     }
     if let Some(month) = moments.busiest_month {
-        let detail = both(month.message_count, month.vocal_hours);
+        let detail = amount(month.message_count, month.vocal_hours);
         let label = format!("ton mois le plus actif\u{a0}: {detail}");
         let name = MONTHS[(month.month.clamp(1, 12) - 1) as usize];
         let name = name[..1].to_uppercase() + &name[1..];
@@ -590,6 +618,8 @@ fn game_stats(extras: &RetrospectiveExtras) -> Vec<Stat> {
     let played = guess.played as i64;
     let label = format!("partie{} de PokéDeviner", ending(played));
     add(&mut stats, played > 0, format_number(played), label);
+    // One line when the games have the whole width.
+    stats.truncate(6);
     stats
 }
 
@@ -609,6 +639,28 @@ fn minecraft_stats(extras: &RetrospectiveExtras) -> Vec<Stat> {
     let deaths = minecraft.deaths;
     let label = format!("mort{}, paix à son âme", ending(deaths));
     add(&mut stats, deaths > 0, format_number(deaths), label);
+    // Two decimals for the careful ones.
+    let rate = deaths as f64 / hours.max(1) as f64;
+    let value = if rate >= 0.1 {
+        decimal(rate)
+    } else {
+        format!("{rate:.2}").replace('.', ",")
+    };
+    let label = format!(
+        "mort{} par heure de jeu",
+        if rate >= 2.0 { "s" } else { "" }
+    );
+    add(&mut stats, hours > 0 && rate >= 0.01, value, label);
+    for (title, top) in [
+        ("mob le plus tué", &minecraft.top_mob),
+        ("objet le plus fabriqué", &minecraft.top_crafted),
+        ("outil le plus cassé", &minecraft.top_tool),
+    ] {
+        if let Some((name, count)) = top {
+            let label = format!("{title}\u{a0}: {}", printable(name));
+            add(&mut stats, true, format_number(*count), label);
+        }
+    }
     let distance = minecraft.distance_km;
     let laps = distance as f64 / EARTH_KM;
     let label = if laps >= 0.1 {
@@ -664,16 +716,21 @@ fn draw_card(
 ) -> RgbaImage {
     let name = printable(username);
     let (games, minecraft) = (game_stats(extras), minecraft_stats(extras));
-    let iconic = iconic_stats(activity);
+    let mut iconic = vec![iconic_stats(activity), channel_stats(activity)];
+    iconic.retain(|stats| !stats.is_empty());
     let mut rows = Vec::new();
     if !iconic.is_empty() {
-        rows.push((Row::Iconic, COUNTERS_ROW));
+        rows.push((Row::Iconic, tiles_row(iconic.len())));
     }
     if !extras.gang.is_empty() {
         rows.push((Row::Gang, GANG_ROW));
     }
+    // Without the screenshots, Mateloutre stands next to all the rows, below the name.
+    let wide = extras.screenshots.is_some();
+    let width = if wide { INSIDE } else { LEFT };
     if !(games.is_empty() && minecraft.is_empty()) {
-        rows.push((Row::Counters, COUNTERS_ROW));
+        let (_, _, lines) = counters_grid(width, &games, &minecraft);
+        rows.push((Row::Counters, tiles_row(lines)));
     }
     if extras.screenshots.is_some() {
         rows.push((Row::Screenshots, SCREENSHOTS_ROW));
@@ -696,11 +753,9 @@ fn draw_card(
 
     draw_avatar(&mut img, &name, pictures.avatar.as_ref());
     draw_discord(&mut img, &discord_stats(activity), activity.year);
-    // Without the screenshots, Mateloutre stands next to all the rows, below the name.
-    let wide = extras.screenshots.is_some();
     let mut top = MARGIN + FIRST_ROW + GAP;
     for (row, height) in rows {
-        let area = (MARGIN, top, if wide { INSIDE } else { LEFT }, height);
+        let area = (MARGIN, top, width, height);
         match row {
             Row::Iconic => draw_iconic(&mut img, area, &iconic),
             Row::Gang => draw_gang(&mut img, area, &extras.gang, &pictures.gang),
@@ -796,39 +851,54 @@ fn draw_discord(img: &mut RgbaImage, stats: &[Stat], year: i32) {
     draw_tiles(img, tiles, stats, 3);
 }
 
-fn draw_iconic(img: &mut RgbaImage, area: Area, stats: &[Stat]) {
+fn draw_iconic(img: &mut RgbaImage, area: Area, lines: &[Vec<Stat>]) {
     let (x, y, w, h) = area;
-    draw_section(
-        img,
-        area,
-        "Moment Loutrement iconique",
-        "messages et vocal cumulés",
-    );
-    let tiles = (x + PADDING, y + HEADER, w - 2 * PADDING, h);
-    draw_tiles(img, tiles, stats, stats.len() as u32);
+    let detail = "messages et vocal cumulés";
+    draw_section(img, area, "Moment Loutrement iconique", detail);
+    // The same columns for every line.
+    let columns = lines.iter().map(Vec::len).max().unwrap_or(1) as u32;
+    for (line, stats) in (0..).zip(lines) {
+        let top = y + HEADER + line * (TILE_HEIGHT + TILE_GAP);
+        draw_tiles(img, (x + PADDING, top, w - 2 * PADDING, h), stats, columns);
+    }
 }
 
-/// Games and Minecraft share the row; alone, one takes it all and shows more.
+/// Height of a row with some lines of tiles.
+fn tiles_row(lines: usize) -> u32 {
+    COUNTERS_ROW + (lines as u32 - 1) * (TILE_HEIGHT + TILE_GAP)
+}
+
+/// Width of the cards sharing the row, tiles that fit side by side in one of them, and lines
+/// of tiles: a second one when a card has more.
+fn counters_grid(width: u32, games: &[Stat], minecraft: &[Stat]) -> (u32, usize, usize) {
+    let both = !games.is_empty() && !minecraft.is_empty();
+    let width = if both { (width - GAP) / 2 } else { width };
+    let places = ((width - 2 * PADDING + TILE_GAP) / (TILE_WIDTH + TILE_GAP)) as usize;
+    let lines = if games.len().max(minecraft.len()) > places {
+        2
+    } else {
+        1
+    };
+    (width, places, lines)
+}
+
+/// Games and Minecraft share the row; alone, one takes it all.
 fn draw_counters(img: &mut RgbaImage, area: Area, games: &[Stat], minecraft: &[Stat]) {
     let sections = [
         ("Jeux Mateloutre", "", games),
         ("Minecraft", "depuis l’ouverture des mondes", minecraft),
     ];
-    let shown: Vec<_> = sections
-        .iter()
-        .filter(|(_, _, stats)| !stats.is_empty())
-        .collect();
+    let shown = sections.iter().filter(|(_, _, stats)| !stats.is_empty());
     let (x, y, w, h) = area;
-    let count = shown.len() as u32;
-    let width = (w - (count - 1) * GAP) / count;
-    // As many as the width allows, for figures of the same size on every card.
-    let places = ((width - 2 * PADDING + TILE_GAP) / (TILE_WIDTH + TILE_GAP)) as usize;
+    let (width, places, lines) = counters_grid(w, games, minecraft);
     for (index, (title, detail, stats)) in (0..).zip(shown) {
         let x = x + index * (width + GAP);
         draw_section(img, (x, y, width, h), title, detail);
-        let stats = &stats[..stats.len().min(places)];
+        // Full lines, without the least telling ones.
+        let columns = (stats.len() / lines).clamp(1, places);
+        let stats = &stats[..stats.len().min(columns * lines)];
         let tiles = (x + PADDING, y + HEADER, width - 2 * PADDING, h);
-        draw_tiles(img, tiles, stats, stats.len() as u32);
+        draw_tiles(img, tiles, stats, columns as u32);
     }
 }
 
@@ -1019,6 +1089,9 @@ mod tests {
                 mob_kills: 9_642,
                 deaths: 73,
                 distance_km: 1_208,
+                top_mob: Some(("enderman".into(), 4_310)),
+                top_crafted: Some(("planches de chêne noir".into(), 12_480)),
+                top_tool: Some(("pioche en pierre".into(), 27)),
             }),
             cobblemon: Some(cobblemon()),
             screenshots: Some(screenshots(42)),
@@ -1074,6 +1147,11 @@ mod tests {
                 ));
             }
         }
+        for stat in stats.iter_mut().step_by(3) {
+            for channel in stat.text_channels.iter_mut().flatten() {
+                (channel.id, channel.name) = ("j".into(), "jeux-mateloutre".into());
+            }
+        }
         stats.push(stat("2026-06-14", 182, 3.0));
         let activity = aggregate_year(&stats, YEAR).unwrap();
         let default_avatar = |index: usize, size| async move {
@@ -1127,7 +1205,7 @@ mod tests {
             card.height() - 2 * MARGIN - GAP - LOGO_ROW
         };
         let (full, none) = (extras(), RetrospectiveExtras::default);
-        let rows = GANG_ROW + COUNTERS_ROW + SCREENSHOTS_ROW + 3 * GAP;
+        let rows = GANG_ROW + tiles_row(2) + SCREENSHOTS_ROW + 3 * GAP;
         assert_eq!(height(&full), FIRST_ROW + rows);
         // Alone, the first row leaves its place to the name next to Mateloutre.
         assert_eq!(height(&none()), RIGHT);
@@ -1136,7 +1214,7 @@ mod tests {
         let active = aggregate_year(&days, YEAR).unwrap();
         let card = draw_card("Loutre", &active, &none(), &Pictures::default());
         let around = 2 * MARGIN + GAP + LOGO_ROW;
-        assert_eq!(card.height() - around, one + COUNTERS_ROW);
+        assert_eq!(card.height() - around, one + tiles_row(2));
         let gang = RetrospectiveExtras {
             gang: full.gang.clone(),
             ..none()
@@ -1146,12 +1224,13 @@ mod tests {
             guess: full.guess.clone(),
             ..none()
         };
-        assert_eq!(height(&games), one + COUNTERS_ROW);
+        assert_eq!(height(&games), one + tiles_row(1));
         let minecraft = RetrospectiveExtras {
             minecraft: full.minecraft.clone(),
             ..none()
         };
-        assert_eq!(height(&minecraft), one + COUNTERS_ROW);
+        // Too many figures for a line without the width of the screenshots.
+        assert_eq!(height(&minecraft), one + tiles_row(2));
         let screenshots = RetrospectiveExtras {
             screenshots: full.screenshots,
             ..none()
@@ -1236,6 +1315,16 @@ mod tests {
             ]
         );
         assert_eq!(
+            labels(channel_stats(&year(&rows))),
+            [
+                "2 salons fréquentés, voici ton top 2",
+                "La rivière n° 1 : 32 heures en vocal",
+                "général n° 2 : 200 messages",
+            ]
+        );
+        // A single channel is no ranking.
+        assert!(channel_stats(&year(&writer)).is_empty());
+        assert_eq!(
             labels(iconic_stats(&year(&writer))),
             [
                 "15 août ta journée la plus active : 60 messages",
@@ -1255,19 +1344,26 @@ mod tests {
             ]
         );
         assert_eq!(
-            labels(minecraft_stats(&full))[..4],
+            labels(minecraft_stats(&full))[..8],
             [
                 "268 h de jeu sur nos serveurs",
                 "73 morts, paix à son âme",
+                "0,3 mort par heure de jeu",
+                "4 310 mob le plus tué : enderman",
+                "12 480 objet le plus fabriqué : planches de chêne noir",
+                "27 outil le plus cassé : pioche en pierre",
                 "1 208 km parcourus",
                 "3 shiny capturés sur Cobblemon",
             ]
         );
         full.minecraft.as_mut().unwrap().distance_km = 27_572;
         assert_eq!(
-            labels(minecraft_stats(&full))[2],
+            labels(minecraft_stats(&full))[6],
             "27 572 km soit 0,7 tour de la Terre"
         );
+        full.minecraft.as_mut().unwrap().deaths = 10;
+        let rate = &labels(minecraft_stats(&full))[2];
+        assert_eq!(rate, "0,04 mort par heure de jeu");
         let none = RetrospectiveExtras::default();
         assert!(game_stats(&none).is_empty() && minecraft_stats(&none).is_empty());
     }
