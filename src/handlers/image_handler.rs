@@ -15,7 +15,7 @@ use axum::{
     path = "/generated_images/{kind}/{owner}/{filename}",
     tag = "Images",
     params(
-        ("kind" = String, Path, description = "discord_summary, minecraft_summary or trainer_card"),
+        ("kind" = String, Path, description = "discord_summary, retrospective, minecraft_summary or trainer_card"),
         ("owner" = String, Path, description = "Discord ID or Minecraft UUID"),
         ("filename" = String, Path, description = "64-character hexadecimal hash followed by .png")
     ),
@@ -39,11 +39,15 @@ pub async fn get_image(
         return StatusCode::NOT_FOUND.into_response();
     }
     let root = match kind.as_str() {
-        "discord_summary" if valid_discord_id(&owner) => {
+        "discord_summary" | "retrospective" if valid_discord_id(&owner) => {
             if claims.role != Role::Admin && claims.sub != owner {
                 return StatusCode::FORBIDDEN.into_response();
             }
-            paths::DISCORD_SUMMARY_DIR
+            if kind == "retrospective" {
+                paths::RETROSPECTIVE_DIR
+            } else {
+                paths::DISCORD_SUMMARY_DIR
+            }
         }
         "minecraft_summary" | "trainer_card" if valid_uuid(&owner) => {
             match crate::actions::image_access::can_access_minecraft(&owner, &claims).await {
@@ -89,16 +93,14 @@ mod tests {
             iat: 0,
             profile: None,
         };
-        let response = get_image(
-            Path((
-                "discord_summary".into(),
-                "456".into(),
-                format!("{}.png", "a".repeat(64)),
-            )),
-            Extension(claims),
-        )
-        .await;
-        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        for kind in ["discord_summary", "retrospective"] {
+            let response = get_image(
+                Path((kind.into(), "456".into(), format!("{}.png", "a".repeat(64)))),
+                Extension(claims.clone()),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        }
     }
 
     #[tokio::test]

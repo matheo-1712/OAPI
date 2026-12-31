@@ -12,14 +12,34 @@ use crate::utils::pocketbase::PocketbaseClient;
 use crate::utils::pocketbase::quote;
 use tracing::{debug, error, warn};
 
-/// Orchestrates the process of fetching Discord data and generating a summary image.
-pub async fn get_discord_summary_action(id: &str) -> Result<ImageResponse, String> {
-    let snapshot = tokio::time::timeout(
+pub(super) async fn member_snapshot(
+    id: &str,
+) -> Result<std::sync::Arc<super::discord_activity::Snapshot>, String> {
+    tokio::time::timeout(
         std::time::Duration::from_secs(15),
         super::discord_activity::snapshot(Some(id)),
     )
     .await
-    .map_err(|_| "Statistics timeout")??;
+    .map_err(|_| "Statistics timeout")?
+}
+
+/// Statistics of a member for one calendar year.
+pub async fn get_year_activity_action(
+    id: &str,
+    year: i32,
+) -> Result<crate::models::discord_activity::YearActivity, String> {
+    let snapshot = member_snapshot(id).await?;
+    let user = snapshot.user.as_ref().ok_or("Missing Discord profile")?;
+    let mut activity = services::discord_activity::aggregate_year(&user.stats, year)?;
+    activity
+        .fetched_at
+        .clone_from(&snapshot.activity.fetched_at);
+    Ok(activity)
+}
+
+/// Orchestrates the process of fetching Discord data and generating a summary image.
+pub async fn get_discord_summary_action(id: &str) -> Result<ImageResponse, String> {
+    let snapshot = member_snapshot(id).await?;
     let user = snapshot.user.clone().ok_or("Missing Discord profile")?;
     services::generate_discord_profile(user, &snapshot.activity).await
 }

@@ -8,6 +8,7 @@ pub mod image_access;
 pub mod investor_actions;
 pub mod minecraft_actions;
 pub mod monitoring_actions;
+pub mod retrospective_actions;
 pub mod rom_auth_actions;
 pub mod save_link_actions;
 pub mod save_link_journal;

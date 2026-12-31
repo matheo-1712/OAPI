@@ -66,7 +66,7 @@ En production, définir OAPI_ENV=production, utiliser une URL de retour Discord 
 
 ## Quota global
 
-Le middleware unique `handlers::rate_limit::limit_requests` s'applique à toute l'application : API, authentification, monitoring, images, Swagger, fichiers statiques et chemins inconnus. Chaque compte connecté (sujet du JWT vérifié), ou IP anonyme, dispose de **10 requêtes par minute par route**. Les paramètres dynamiques partagent le même quota : changer l'ID dans un chemin ne le réinitialise pas. Les méthodes HTTP d'un même chemin partagent ce quota. Les chemins inconnus utilisent un quota commun.
+Le middleware unique `handlers::rate_limit::limit_requests` s'applique à toute l'application : API, authentification, monitoring, images, Swagger, fichiers statiques et chemins inconnus. Chaque compte connecté (sujet du JWT vérifié), ou IP anonyme, dispose de **10 requêtes par minute par route** (20 pour `POST /api/discord/retrospective/{id}/image`, la route du bot Discord). Les paramètres dynamiques partagent le même quota : changer l'ID dans un chemin ne le réinitialise pas. Les méthodes HTTP d'un même chemin partagent ce quota. Les chemins inconnus utilisent un quota commun.
 
 La onzième requête renvoie `429 Too Many Requests`, `Retry-After` en secondes et `Cache-Control: no-store`. La fenêtre expire 60 secondes après son premier appel. Aucun rôle n'est exempté. Le cache de statistiques n'exempte pas du quota. L'ancien quota spécifique à Discord a été supprimé pour éviter un double comptage. Les entrées mémoire expirent après une minute et leur nombre est borné à 10 000 ; à saturation, les nouvelles identités/routes reçoivent également `429`.
 

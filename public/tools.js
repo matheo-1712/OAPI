@@ -6,13 +6,20 @@ function sessionExpired(error) {
     if (error.status === 401) globalThis.showSession?.({ authenticated: false });
 }
 const cardDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+// Cards of the Discord account: what returns the last one, and what generates it.
+const discordCards = {
+    discord: { latest: 'my_latest_discord_summary', operation: 'create_my_discord_summary' },
+    retrospective: { latest: 'my_latest_retrospective', operation: 'create_my_retrospective' }
+};
 // Cards made for a Minecraft account: where /minecraft/accounts/me keeps the last one, and what generates it.
 const accountCards = {
     minecraft: { field: 'card', operation: 'create_minecraft_summary_by_id' },
     trainer: { field: 'trainer_card', operation: 'create_trainer_card' }
 };
-const cardNames = { discord: 'Carte de profil Discord', minecraft: 'Carte de profil Minecraft', trainer: 'Carte de dresseur Cobblemon' };
+const cardNames = { discord: 'Carte de profil Discord', retrospective: 'Rétrospective Antre des Loutres 2026', minecraft: 'Carte de profil Minecraft', trainer: 'Carte de dresseur Cobblemon' };
 const examples = Object.fromEntries(Object.keys(cardNames).map(kind => [kind, [...byId(kind + '-result').children]]));
+// Accounts without the data a card is about.
+const missingData = { trainer: 'Ce compte n’a pas encore de données Cobblemon.', retrospective: 'Rien d’enregistré pour vous en 2026.' };
 let accounts = [];
 
 // Shows a generated card with its date, or the example when there is none yet.
@@ -23,8 +30,8 @@ function showCard(kind, card) {
     const url = OAPI.imageURL(card.url, location.origin);
     const image = document.createElement('img');
     image.alt = cardNames[kind];
-    image.width = 1100;
-    image.height = 650;
+    // The retrospective is shorter without some of its rows: the real size applies once loaded.
+    [image.width, image.height] = kind === 'retrospective' ? [1680, 1746] : [1100, 650];
     image.addEventListener('error', () => { byId(kind + '-status').textContent = 'L’aperçu de la carte est indisponible. Essayez de l’actualiser.'; });
     image.src = url;
     const date = document.createElement('p');
@@ -48,14 +55,14 @@ async function openCards(isAdmin) {
         outputs.forEach(output => output.setAttribute('aria-busy', 'true'));
         return task.finally(() => outputs.forEach(output => output.removeAttribute('aria-busy')));
     };
-    await Promise.all([load(['discord'], loadDiscordCard()), load(Object.keys(accountCards), loadMinecraftAccounts(isAdmin))]);
+    await Promise.all([...Object.keys(discordCards).map(kind => load([kind], loadDiscordCard(kind))), load(Object.keys(accountCards), loadMinecraftAccounts(isAdmin))]);
 }
-async function loadDiscordCard() {
+async function loadDiscordCard(kind) {
     try {
-        showCard('discord', await OAPI.request(await OAPI.route('my_latest_discord_summary')));
+        showCard(kind, await OAPI.request(await OAPI.route(discordCards[kind].latest)));
     } catch (error) {
         sessionExpired(error);
-        byId('discord-status').textContent = 'Votre dernière carte n’a pas pu être chargée. ' + error.message;
+        byId(kind + '-status').textContent = 'Votre dernière carte n’a pas pu être chargée. ' + error.message;
     }
 }
 async function loadMinecraftAccounts(isAdmin) {
@@ -118,14 +125,14 @@ async function generate(kind, operation, params = {}) {
         if (kind === 'trainer') globalThis.updateLastTrainerCard?.(params.uuid, card);
         status.textContent = 'Votre carte est à jour.';
         // Another account may have been selected while this one was being generated.
-        if (kind === 'discord' || !account || byId(kind + '-account').value === account.uuid) showCard(kind, card);
+        if (!account || byId(kind + '-account').value === account.uuid) showCard(kind, card);
     } catch (error) {
-        status.textContent = kind === 'trainer' && error.status === 404 ? 'Ce compte n’a pas encore de données Cobblemon.' : error.message;
+        status.textContent = (error.status === 404 && missingData[kind]) || error.message;
         sessionExpired(error);
     }
     finally { button.disabled = false; }
 }
-byId('discord-generate').addEventListener('click', () => generate('discord', 'create_my_discord_summary'));
+for (const [kind, { operation }] of Object.entries(discordCards)) byId(kind + '-generate').addEventListener('click', () => generate(kind, operation));
 for (const [kind, { operation }] of Object.entries(accountCards)) {
     byId(kind + '-form').addEventListener('submit', event => {
         event.preventDefault();

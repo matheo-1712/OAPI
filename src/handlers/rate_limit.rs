@@ -14,10 +14,22 @@ use std::{
 };
 
 const QUOTA: u32 = 10;
+/// The Discord bot asks for every member's card under a single identity.
+const BOT_IMAGE_ROUTE: &str = "/discord/retrospective/:id/image";
+const BOT_IMAGE_QUOTA: u32 = 20;
 const WINDOW: Duration = Duration::from_secs(60);
 const MAX_KEYS: usize = 10_000;
 /// Expired windows are swept at most this often instead of on every request.
 const SWEEP_INTERVAL: Duration = Duration::from_secs(10);
+
+/// Requests allowed per window on a route template, whatever base path it is nested under.
+fn quota(route: &str) -> u32 {
+    if route.ends_with(BOT_IMAGE_ROUTE) {
+        BOT_IMAGE_QUOTA
+    } else {
+        QUOTA
+    }
+}
 
 #[derive(Default)]
 struct Quotas {
@@ -38,6 +50,7 @@ impl Quotas {
         {
             self.sweep(now);
         }
+        let quota = quota(&route);
         let key = (identity, route);
         if !self.entries.contains_key(&key) && self.entries.len() >= MAX_KEYS {
             self.sweep(now);
@@ -58,7 +71,7 @@ impl Quotas {
             *start = now;
             *count = 0;
         }
-        if *count >= QUOTA {
+        if *count >= quota {
             Some((60 - now.duration_since(*start).as_secs()).max(1))
         } else {
             *count += 1;
@@ -120,7 +133,7 @@ fn client_ip(
         .unwrap_or(peer))
 }
 
-/// Ten requests per minute, per authenticated subject (or anonymous IP), per route.
+/// Ten requests per minute (twenty on the bot image route), per authenticated subject (or anonymous IP), per route.
 /// MatchedPath groups dynamic IDs and wildcard assets into their actual route template.
 pub async fn limit_requests(request: Request, next: Next) -> Response {
     static LIMITS: OnceLock<Mutex<Quotas>> = OnceLock::new();
@@ -184,6 +197,56 @@ mod tests {
             None
         );
     }
+    #[test]
+    fn only_the_bot_image_route_allows_twenty_requests() {
+        let mut quotas = Quotas::default();
+        let start = Instant::now();
+        for (route, allowed) in [
+            ("/api/discord/retrospective/:id/image", 20),
+            ("/api/discord/retrospective/:id", 10),
+        ] {
+            for _ in 0..allowed {
+                assert_eq!(quotas.consume("user:bot".into(), route.into(), start), None);
+            }
+            assert_eq!(
+                quotas.consume("user:bot".into(), route.into(), start),
+                Some(60)
+            );
+        }
+    }
+
+    /// The quota is looked up by template: renaming the route must not silently drop it.
+    #[tokio::test]
+    async fn the_bot_image_quota_matches_the_registered_route() {
+        use axum::{Router, body::Body, routing::post};
+        use tower::ServiceExt;
+        async fn seen(request: Request, _: Next) -> Response {
+            let route = request.extensions().get::<MatchedPath>().unwrap();
+            quota(route.as_str()).to_string().into_response()
+        }
+        crate::config::init();
+        let app = Router::new()
+            .nest("/api", crate::routes::api_routes())
+            .route("/other", post(|| async {}))
+            .layer(axum::middleware::from_fn(seen));
+        for (uri, expected) in [
+            ("/api/discord/retrospective/123/image", "20"),
+            ("/api/discord/retrospective/123", "10"),
+            ("/other", "10"),
+        ] {
+            let request = Request::builder()
+                .method("POST")
+                .uri(uri)
+                .body(Body::empty())
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            let body = axum::body::to_bytes(response.into_body(), 16)
+                .await
+                .unwrap();
+            assert_eq!(&body[..], expected.as_bytes(), "{uri}");
+        }
+    }
+
     #[test]
     fn a_full_table_evicts_the_oldest_window_instead_of_rejecting_newcomers() {
         let mut quotas = Quotas::default();
