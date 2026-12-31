@@ -49,6 +49,32 @@ pub struct ActivityMonth {
     pub vocal_hours: f64,
 }
 
+/// Remarkable moments of a year, messages and voice time together. Each one is absent when
+/// there is too little activity for it to mean anything.
+#[derive(Clone, Default)]
+pub struct YearHighlights {
+    pub busiest_day: Option<ActivityDay>,
+    pub longest_streak: Option<ActivityStreak>,
+    pub favorite_weekday: Option<FavoriteWeekday>,
+    pub busiest_month: Option<ActivityMonth>,
+}
+
+/// Consecutive active days, both dates included.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActivityStreak {
+    pub days: i64,
+    pub from: String,
+    pub to: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FavoriteWeekday {
+    /// 0 for Monday, 6 for Sunday.
+    pub weekday: usize,
+    /// Its part of the activity, between 0 and 1.
+    pub share: f64,
+}
+
 /// Activity of one member during one calendar year, from dated records only.
 #[derive(Clone, Serialize, ToSchema)]
 pub struct YearActivity {

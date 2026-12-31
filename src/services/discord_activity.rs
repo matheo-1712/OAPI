@@ -1,14 +1,15 @@
 use crate::models::{DiscordChannel, DiscordStats, DiscordVoiceConnection, discord_activity::*};
+use chrono::{Datelike, NaiveDate};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Business date of a record (`YYYY-MM-DD`), or `None` when absent or invalid.
 fn business_date(raw: &str) -> Option<&str> {
     let date = raw.trim().trim_start_matches('\u{feff}');
-    date.get(..10).and_then(|date| {
-        chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
-            .ok()
-            .map(|_| date)
-    })
+    date.get(..10).filter(|date| parse_date(date).is_some())
+}
+
+fn parse_date(date: &str) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()
 }
 
 /// Channel total for `ch`, keeping its latest stored name.
@@ -37,6 +38,9 @@ const RECORDS_SINCE: &str = "2026-05-24";
 /// more on a single date: those hours stay in the totals but cannot be a day record.
 const MAX_MEMBER_DAY_HOURS: f64 = 24.0;
 
+/// Voice time worth as much as one message when both are added up: three minutes.
+const MESSAGE_HOURS: f64 = 0.05;
+
 /// Companions listed for a year.
 const GANG_SIZE: usize = 4;
 
@@ -60,6 +64,87 @@ fn activity_year(stat: &DiscordStats) -> Option<i32> {
     business_date(&stat.date_stats)
         .filter(|date| *date != MIGRATION_DATE)
         .and_then(|date| date.get(..4)?.parse().ok())
+}
+
+/// Messages and voice time as a single number, to compare days or months.
+fn weight(messages: i64, hours: f64) -> f64 {
+    messages as f64 * MESSAGE_HOURS + hours
+}
+
+/// Remarkable moments of a year. Imported days may hold several days under one date, so the
+/// busiest day and the favorite weekday ignore them, as the records do.
+pub fn highlights(activity: &YearActivity) -> YearHighlights {
+    let of_day = |day: &ActivityDay| weight(day.message_count, day.vocal_hours);
+    let of_month = |month: &ActivityMonth| weight(month.message_count, month.vocal_hours);
+    let active: Vec<_> = activity.daily.iter().filter(|d| of_day(d) > 0.0).collect();
+    let reliable: Vec<_> = active
+        .iter()
+        .copied()
+        .filter(|d| d.date.as_str() >= RECORDS_SINCE && d.vocal_hours <= MAX_MEMBER_DAY_HOURS)
+        .collect();
+
+    // Reversed, as `max_by` keeps the last of equal values: the earliest day wins.
+    let busiest_day = reliable
+        .iter()
+        .rev()
+        .max_by(|a, b| of_day(a).total_cmp(&of_day(b)))
+        .filter(|_| active.len() > 1)
+        .map(|day| (*day).clone());
+
+    let mut weekdays = [0.0; 7];
+    for day in &reliable {
+        if let Some(date) = parse_date(&day.date) {
+            weekdays[date.weekday().num_days_from_monday() as usize] += of_day(day);
+        }
+    }
+    let total: f64 = weekdays.iter().sum();
+    let favorite_weekday = (0..7)
+        .rev()
+        .max_by(|a, b| weekdays[*a].total_cmp(&weekdays[*b]))
+        .filter(|_| reliable.len() >= 7)
+        .map(|weekday| FavoriteWeekday {
+            weekday,
+            share: weekdays[weekday] / total,
+        });
+
+    let months = activity.months.iter().filter(|m| of_month(m) > 0.0);
+    let busiest_month = months
+        .clone()
+        .rev()
+        .max_by(|a, b| of_month(a).total_cmp(&of_month(b)))
+        .filter(|_| months.count() > 1)
+        .cloned();
+    YearHighlights {
+        busiest_day,
+        longest_streak: longest_streak(&active),
+        favorite_weekday,
+        busiest_month,
+    }
+}
+
+/// Longest run of consecutive dates, the earliest one when several are as long.
+fn longest_streak(days: &[&ActivityDay]) -> Option<ActivityStreak> {
+    let mut best: Option<ActivityStreak> = None;
+    let mut current: Option<ActivityStreak> = None;
+    for day in days {
+        let follows = |streak: &ActivityStreak| {
+            parse_date(&streak.to).and_then(|date| date.succ_opt()) == parse_date(&day.date)
+        };
+        let (from, before) = match current.take().filter(follows) {
+            Some(streak) => (streak.from, streak.days),
+            None => (day.date.clone(), 0),
+        };
+        let streak = ActivityStreak {
+            days: before + 1,
+            from,
+            to: day.date.clone(),
+        };
+        if best.as_ref().is_none_or(|best| streak.days > best.days) {
+            best = Some(streak.clone());
+        }
+        current = Some(streak);
+    }
+    best.filter(|streak| streak.days > 1)
 }
 
 /// Statistics of one member for one calendar year; a year without activity has zero totals.
@@ -387,6 +472,51 @@ mod tests {
         let empty = aggregate_year(&rows, 2024).unwrap();
         assert_eq!((empty.total_messages, empty.active_days), (0, 0));
         assert!(empty.daily.is_empty() && empty.record_messages_day.is_none());
+    }
+
+    #[test]
+    fn highlights_add_up_messages_and_voice_time() {
+        let empty = || serde_json::json!([]);
+        let year = |days: &[(&str, i64, f64)]| {
+            let row = |(date, messages, hours): &(&str, i64, f64)| {
+                row(date, *messages, *hours, empty(), empty())
+            };
+            let rows: Vec<_> = days.iter().map(row).collect();
+            highlights(&aggregate_year(&rows, 2026).unwrap())
+        };
+        let result = year(&[
+            // Imported: its messages count for the month only.
+            ("2026-03-02", 900, 0.0),
+            // More than a day of voice is a recording error.
+            ("2026-06-30", 1, 40.0),
+            ("2026-07-01", 10, 0.0),
+            // 100 messages and 6 hours are worth more than 10 hours alone.
+            ("2026-07-02", 100, 6.0),
+            ("2026-07-03", 0, 10.0),
+            // The same as the 2nd, later.
+            ("2026-08-06", 100, 6.0),
+            ("2026-08-07", 1, 0.0),
+            ("2026-08-08", 1, 0.0),
+            ("2026-08-10", 1, 0.0),
+        ]);
+        assert_eq!(result.busiest_day.unwrap().date, "2026-07-02");
+        let streak = result.longest_streak.unwrap();
+        assert_eq!(
+            (streak.days, streak.from.as_str(), streak.to.as_str()),
+            (4, "2026-06-30", "2026-07-03")
+        );
+        // Both days with 100 messages are Thursdays.
+        let favorite = result.favorite_weekday.unwrap();
+        assert_eq!(favorite.weekday, 3);
+        assert!((favorite.share - 22.0 / 32.65).abs() < 1e-9);
+        assert_eq!(result.busiest_month.unwrap().month, 3);
+
+        // A single day is not a highlight of the year, and an empty one has none.
+        for days in [&[("2026-07-02", 5, 1.0)][..], &[]] {
+            let result = year(days);
+            assert!(result.busiest_day.is_none() && result.longest_streak.is_none());
+            assert!(result.favorite_weekday.is_none() && result.busiest_month.is_none());
+        }
     }
 
     #[test]

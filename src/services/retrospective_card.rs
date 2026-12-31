@@ -2,6 +2,7 @@
 //! rounded cards, ringed avatars, credited screenshots) with the colours of Mateloutre and
 //! Moustillon: blue cards, cream for the figures, light blue for the details.
 
+use super::discord_activity::highlights;
 use super::image_service::{
     FONT, card, draw_text_centered_rgba, draw_text_rgba, mark_current, persist_in_background,
     text_width, valid_discord_id,
@@ -23,6 +24,7 @@ use std::time::SystemTime;
 /// The year is written on the sign: another year needs its own artwork.
 pub const YEAR: i32 = 2026;
 const ARTWORK: &[u8] = include_bytes!("../../public/retrospective/2026.webp");
+const LOGO_IMAGE: &[u8] = include_bytes!("../../public/retrospective/logo.webp");
 
 /// Left, top, width and height.
 type Area = (u32, u32, u32, u32);
@@ -39,10 +41,12 @@ const LEFT: u32 = INSIDE - GAP - RIGHT;
 /// Height of the first row, and side of the avatar.
 const FIRST_ROW: u32 = 290;
 const GANG_ROW: u32 = 216;
-const COUNTERS_ROW: u32 = 188;
+const COUNTERS_ROW: u32 = 190;
 const SCREENSHOTS_ROW: u32 = RIGHT;
 /// Lowest card holding the name.
 const NAME_ROW: u32 = 90;
+const LOGO_ROW: u32 = 88;
+const LOGO_HEIGHT: u32 = 60;
 const RADIUS: f32 = 24.0;
 /// Space between the edge of a panel and its content.
 const PADDING: u32 = 24;
@@ -74,6 +78,9 @@ const FIGURE: Rgba<u8> = SHELL;
 const DETAIL: Rgba<u8> = FUR;
 const NAME: Rgba<u8> = FUR;
 
+const WEEKDAYS: [&str; 7] = [
+    "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche",
+];
 const MONTHS: [&str; 12] = [
     "janvier",
     "février",
@@ -121,6 +128,13 @@ static PROTEST: LazyLock<RgbaImage> = LazyLock::new(|| {
     let mut card = RgbaImage::from_pixel(RIGHT, RIGHT, PANEL);
     imageops::overlay(&mut card, &artwork.to_rgba8(), 0, 0);
     card
+});
+
+/// Logo of L’Antre des Loutres, which closes the card.
+static LOGO: LazyLock<RgbaImage> = LazyLock::new(|| {
+    let logo = image::load_from_memory(LOGO_IMAGE).expect("Invalid logo");
+    logo.resize(WIDTH, LOGO_HEIGHT, FilterType::Lanczos3)
+        .to_rgba8()
 });
 
 /// `ratio` of `to` in `from`.
@@ -208,7 +222,7 @@ fn file_name(
     let mut activity = activity.clone();
     activity.fetched_at.clear();
     let data = serde_json::to_vec(&(
-        "retrospective-v18",
+        "retrospective-v29",
         &user.username,
         &user.avatar_url,
         activity,
@@ -400,6 +414,14 @@ fn draw_label(img: &mut RgbaImage, text: &str, (x, y, w, h): Area, height: f32) 
     draw_text_rgba(img, &FONT, &text, x, y, size, WHISKERS);
 }
 
+/// Lines of a label and their height, a little smaller when the label would be shortened.
+fn label_lines(label: &str, width: i32) -> ([String; 2], f32) {
+    let lines = |height| two_lines(label, Scale::uniform(height), width);
+    let shortened = lines(17.0)[1].ends_with('…');
+    let height = if shortened { 16.0 } else { 17.0 };
+    (lines(height), height)
+}
+
 /// Cuts a label in two lines at a space; the second one is shortened when needed.
 fn two_lines(text: &str, size: Scale, width: i32) -> [String; 2] {
     if text_width(&FONT, text, size) <= width {
@@ -436,17 +458,12 @@ fn ending(count: i64) -> &'static str {
 fn discord_stats(activity: &YearActivity) -> Vec<Stat> {
     let mut stats = Vec::new();
     let hours = activity.total_vocal_hours;
-    // The minutes no longer matter after a whole day.
-    let duration = |hours: f64| {
-        if hours >= 24.0 {
-            plural(hours as i64, "heure")
-        } else {
-            format_vocal_time(hours)
-        }
-    };
     let days = (hours / 24.0) as i64;
     let label = if days > 0 {
-        format!("en vocal, soit {} sans dormir", plural(days, "jour"))
+        format!(
+            "dans un salon vocal, c’est l’équivalent de {}",
+            plural(days, "jour")
+        )
     } else {
         "en vocal".into()
     };
@@ -476,7 +493,7 @@ fn discord_stats(activity: &YearActivity) -> Vec<Stat> {
     add(&mut stats, days > 0, format_number(days), label);
     if let Some(channel) = &activity.favorite_text_channel {
         let count = channel.message_count;
-        let label = format!("message{} dans {}", ending(count), printable(&channel.name));
+        let label = format!("dans ton salon préféré\u{a0}: {}", printable(&channel.name));
         add(&mut stats, count > 0, format_number(count), label);
     }
     if let Some(channel) = &activity.favorite_voice_channel {
@@ -484,25 +501,64 @@ fn discord_stats(activity: &YearActivity) -> Vec<Stat> {
         let label = format!("dans le vocal {}", printable(&channel.name));
         add(&mut stats, hours > 0.0, duration(hours), label);
     }
-    // With only one month it would repeat the total.
-    let best = activity
-        .months
-        .iter()
-        .max_by_key(|month| month.message_count);
-    if let Some(month) = best.filter(|month| (1..messages).contains(&month.message_count)) {
-        let count = month.message_count;
-        let name = MONTHS[(month.month.clamp(1, 12) - 1) as usize];
-        let label = format!("message{} en {name}, le record", ending(count));
-        add(&mut stats, true, format_number(count), label);
-    }
     stats.truncate(6);
-    // A date stays on one line.
-    for stat in &mut stats {
+    keep_dates_together(&mut stats);
+    stats
+}
+
+/// Time in voice channels; the minutes no longer matter after a whole day.
+fn duration(hours: f64) -> String {
+    if hours >= 24.0 {
+        plural(hours as i64, "heure")
+    } else {
+        format_vocal_time(hours)
+    }
+}
+
+/// A date stays on one line.
+fn keep_dates_together(stats: &mut [Stat]) {
+    for stat in stats {
         for month in MONTHS {
             let (split, joined) = (format!(" {month}"), format!("\u{a0}{month}"));
             stat.label = stat.label.replace(&split, &joined);
         }
     }
+}
+
+/// Moments to remember, messages and voice time together.
+fn iconic_stats(activity: &YearActivity) -> Vec<Stat> {
+    let both = |messages: i64, hours: f64| {
+        let messages = (messages > 0).then(|| plural(messages, "message"));
+        let hours = (hours > 0.0).then(|| format!("{} en vocal", duration(hours)));
+        let parts: Vec<_> = [messages, hours].into_iter().flatten().collect();
+        parts.join(" et ")
+    };
+    let moments = highlights(activity);
+    let mut stats = Vec::new();
+    if let Some(day) = moments.busiest_day {
+        let detail = both(day.message_count, day.vocal_hours);
+        let label = format!("ta journée la plus active\u{a0}: {detail}");
+        add(&mut stats, true, day_name(&day.date), label);
+    }
+    if let Some(streak) = moments.longest_streak {
+        let (from, to) = (day_name(&streak.from), day_name(&streak.to));
+        let label = format!("d’affilée sur le Discord, du {from} au {to}");
+        add(&mut stats, true, plural(streak.days, "jour"), label);
+    }
+    if let Some(favorite) = moments.favorite_weekday {
+        let share = (favorite.share * 100.0).round();
+        let label = format!("ton jour préféré, {share} % de ton activité");
+        let name = WEEKDAYS[favorite.weekday].to_owned();
+        add(&mut stats, true, name, label);
+    }
+    if let Some(month) = moments.busiest_month {
+        let detail = both(month.message_count, month.vocal_hours);
+        let label = format!("ton mois le plus actif\u{a0}: {detail}");
+        let name = MONTHS[(month.month.clamp(1, 12) - 1) as usize];
+        let name = name[..1].to_uppercase() + &name[1..];
+        add(&mut stats, true, name, label);
+    }
+    keep_dates_together(&mut stats);
     stats
 }
 
@@ -592,6 +648,7 @@ fn minecraft_stats(extras: &RetrospectiveExtras) -> Vec<Stat> {
 
 /// Rows under the first one. A row without anything to show is left out.
 enum Row {
+    Iconic,
     Gang,
     Counters,
     Screenshots,
@@ -607,7 +664,11 @@ fn draw_card(
 ) -> RgbaImage {
     let name = printable(username);
     let (games, minecraft) = (game_stats(extras), minecraft_stats(extras));
+    let iconic = iconic_stats(activity);
     let mut rows = Vec::new();
+    if !iconic.is_empty() {
+        rows.push((Row::Iconic, COUNTERS_ROW));
+    }
     if !extras.gang.is_empty() {
         rows.push((Row::Gang, GANG_ROW));
     }
@@ -622,7 +683,14 @@ fn draw_card(
         rows.push((Row::Name, NAME_ROW));
     }
     let content = FIRST_ROW + rows.iter().map(|(_, height)| GAP + height).sum::<u32>();
-    let mut img = RgbaImage::from_pixel(WIDTH, content + 2 * MARGIN, PAGE);
+    let mut img = RgbaImage::from_pixel(WIDTH, content + GAP + LOGO_ROW + 2 * MARGIN, PAGE);
+    let bottom = MARGIN + content + GAP;
+    panel(&mut img, (MARGIN, bottom, INSIDE, LOGO_ROW), PANEL);
+    let logo = (
+        (WIDTH - LOGO.width()) / 2,
+        bottom + (LOGO_ROW - LOGO_HEIGHT) / 2,
+    );
+    imageops::overlay(&mut img, &*LOGO, i64::from(logo.0), i64::from(logo.1));
     let left = MARGIN + LEFT + GAP;
     draw_picture(&mut img, &PROTEST, left, MARGIN + content - RIGHT, RADIUS);
 
@@ -634,6 +702,7 @@ fn draw_card(
     for (row, height) in rows {
         let area = (MARGIN, top, if wide { INSIDE } else { LEFT }, height);
         match row {
+            Row::Iconic => draw_iconic(&mut img, area, &iconic),
             Row::Gang => draw_gang(&mut img, area, &extras.gang, &pictures.gang),
             Row::Counters => draw_counters(&mut img, area, &games, &minecraft),
             Row::Screenshots => {
@@ -700,8 +769,9 @@ fn draw_tiles(img: &mut RgbaImage, (x, y, w, _): Area, stats: &[Stat], columns: 
         let (value, height) = sized(&FONT, &stat.value, &[34.0, 29.0, 24.0], inside);
         let drop = ((34.0 - height) / 2.0) as u32;
         write(img, &value, left, top + 8 + drop, height, FIGURE);
-        for (line, text) in (0..).zip(two_lines(&stat.label, Scale::uniform(17.0), inside)) {
-            write(img, &text, left, top + 46 + line * 20, 17.0, WHISKERS);
+        let (lines, height) = label_lines(&stat.label, inside);
+        for (line, text) in (0..).zip(lines) {
+            write(img, &text, left, top + 46 + line * 20, height, WHISKERS);
         }
     }
 }
@@ -710,7 +780,7 @@ fn draw_discord(img: &mut RgbaImage, stats: &[Stat], year: i32) {
     let left = MARGIN + FIRST_ROW + GAP;
     let area = (left, MARGIN, MARGIN + LEFT - left, FIRST_ROW);
     let (x, y, w, h) = area;
-    draw_section(img, area, "Stats marrantes", "");
+    draw_section(img, area, "Stats marquantes de l’année", "");
     let emote = if stats.is_empty() { &ACCUSING } else { &PANIC };
     let left = x + w - 14 - emote.width();
     let top = y + h - emote.height();
@@ -724,6 +794,18 @@ fn draw_discord(img: &mut RgbaImage, stats: &[Stat], year: i32) {
     }
     let tiles = (x + PADDING, y + HEADER, w - PADDING - 224, h);
     draw_tiles(img, tiles, stats, 3);
+}
+
+fn draw_iconic(img: &mut RgbaImage, area: Area, stats: &[Stat]) {
+    let (x, y, w, h) = area;
+    draw_section(
+        img,
+        area,
+        "Moment Loutrement iconique",
+        "messages et vocal cumulés",
+    );
+    let tiles = (x + PADDING, y + HEADER, w - 2 * PADDING, h);
+    draw_tiles(img, tiles, stats, stats.len() as u32);
 }
 
 /// Games and Minecraft share the row; alone, one takes it all and shows more.
@@ -1041,7 +1123,8 @@ mod tests {
     fn rows_without_data_make_the_card_shorter() {
         let quiet = aggregate_year(&[], YEAR).unwrap();
         let height = |extras: &RetrospectiveExtras| {
-            draw_card("Loutre", &quiet, extras, &Pictures::default()).height() - 2 * MARGIN
+            let card = draw_card("Loutre", &quiet, extras, &Pictures::default());
+            card.height() - 2 * MARGIN - GAP - LOGO_ROW
         };
         let (full, none) = (extras(), RetrospectiveExtras::default);
         let rows = GANG_ROW + COUNTERS_ROW + SCREENSHOTS_ROW + 3 * GAP;
@@ -1049,6 +1132,11 @@ mod tests {
         // Alone, the first row leaves its place to the name next to Mateloutre.
         assert_eq!(height(&none()), RIGHT);
         let one = FIRST_ROW + GAP;
+        let days = [stat("2026-06-14", 5, 1.0), stat("2026-06-15", 5, 1.0)];
+        let active = aggregate_year(&days, YEAR).unwrap();
+        let card = draw_card("Loutre", &active, &none(), &Pictures::default());
+        let around = 2 * MARGIN + GAP + LOGO_ROW;
+        assert_eq!(card.height() - around, one + COUNTERS_ROW);
         let gang = RetrospectiveExtras {
             gang: full.gang.clone(),
             ..none()
@@ -1081,8 +1169,10 @@ mod tests {
         for extras in [RetrospectiveExtras::default(), crowded] {
             let name = "Loutre".repeat(12);
             let img = draw_card(&name, &writer, &extras, &Pictures::default());
-            for y in 0..img.height() {
-                let rows = MARGIN + FIRST_ROW..img.height() - MARGIN - SCREENSHOTS_ROW;
+            // Above the logo.
+            let bottom = img.height() - MARGIN - LOGO_ROW - GAP;
+            for y in 0..bottom {
+                let rows = MARGIN + FIRST_ROW..bottom - SCREENSHOTS_ROW;
                 let beside = !rows.contains(&y);
                 let gap = beside.then_some(MARGIN + LEFT + GAP / 2);
                 for x in [Some(5), gap, Some(WIDTH - 5)].into_iter().flatten() {
@@ -1129,20 +1219,30 @@ mod tests {
         assert_eq!(
             labels(discord_stats(&year(&rows))),
             [
-                "32 heures en vocal, soit 1 jour sans dormir",
+                "32 heures dans un salon vocal, c’est l’équivalent de 1 jour",
                 "200 messages, dont 182 le 14 juin",
                 "23h en vocal le 14 juin, le record",
                 "2 jours actifs, soit 1 % de l’année",
-                "200 messages dans général",
+                "200 dans ton salon préféré : général",
                 "32 heures dans le vocal La rivière",
             ]
         );
         let writer = [stat("2026-03-14", 40, 0.0), stat("2026-08-15", 60, 0.0)];
         assert_eq!(
-            labels(discord_stats(&year(&writer))).last().unwrap(),
-            "60 messages en août, le record"
+            labels(iconic_stats(&year(&rows))),
+            [
+                "14 juin ta journée la plus active : 182 messages et 23h en vocal",
+                "2 jours d’affilée sur le Discord, du 14 juin au 15 juin",
+            ]
         );
-        assert!(discord_stats(&year(&[])).is_empty());
+        assert_eq!(
+            labels(iconic_stats(&year(&writer))),
+            [
+                "15 août ta journée la plus active : 60 messages",
+                "Août ton mois le plus actif : 60 messages",
+            ]
+        );
+        assert!(discord_stats(&year(&[])).is_empty() && iconic_stats(&year(&[])).is_empty());
 
         let mut full = extras();
         assert_eq!(
@@ -1170,6 +1270,16 @@ mod tests {
         );
         let none = RetrospectiveExtras::default();
         assert!(game_stats(&none).is_empty() && minecraft_stats(&none).is_empty());
+    }
+
+    #[test]
+    fn the_days_in_voice_channels_are_never_shortened() {
+        for (days, expected) in [(1, 17.0), (43, 17.0), (365, 17.0)] {
+            let activity = aggregate_year(&[stat("2026-06-14", 1, days as f64 * 24.0)], YEAR);
+            let label = &discord_stats(&activity.unwrap())[0].label;
+            let (lines, height) = label_lines(label, 182);
+            assert_eq!((lines.join(" "), height), (label.clone(), expected));
+        }
     }
 
     #[test]
